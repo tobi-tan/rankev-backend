@@ -104,18 +104,18 @@ export const SHOWCASE_PATH = {
     },
     {
       "key": "s5",
-      "sceneImageUrl": "https://images.unsplash.com/photo-1517048676732-d65bc937f952?w=1080&q=80&auto=format&fit=crop",
+      "sceneImageUrl": "https://rankev-web.vercel.app/classics/sakura/s5.webp",
       "text": "Giờ nghỉ trưa, Kaito tìm tới bàn bạn: “Hội học sinh đang thiếu người chuẩn bị lễ hội trường. Cậu tham gia không?”",
       "answers": [
         {
           "label": "Nhận lời ngay",
-          "imageUrl": "https://images.unsplash.com/photo-1620287920810-3f5b9746380c?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s5-a1.webp",
           "targetType": "ending",
           "targetKey": "Lớp trưởng tương lai"
         },
         {
           "label": "Từ chối, ra sân bóng với hội con trai",
-          "imageUrl": "https://images.unsplash.com/photo-1631405234894-f3224573c864?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s5-a2.webp",
           "targetType": "ending",
           "targetKey": "Ngôi sao sân cỏ"
         }
@@ -123,18 +123,18 @@ export const SHOWCASE_PATH = {
     },
     {
       "key": "s6",
-      "sceneImageUrl": "https://images.unsplash.com/photo-1638537197225-bab0fb9b15bf?w=1080&q=80&auto=format&fit=crop",
+      "sceneImageUrl": "https://rankev-web.vercel.app/classics/sakura/s6.webp",
       "text": "Trên sân thượng lúc hoàng hôn, Hana chia cho bạn nửa hộp bento và kể về lễ hội pháo hoa cuối tuần này.",
       "answers": [
         {
           "label": "Hẹn Hana cùng đi xem pháo hoa",
-          "imageUrl": "https://images.unsplash.com/photo-1665240571093-eb9be84fb182?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s6-a1.webp",
           "targetType": "ending",
           "targetKey": "Thanh xuân rực rỡ"
         },
         {
           "label": "Rủ cả lớp đi cùng cho vui",
-          "imageUrl": "https://images.unsplash.com/photo-1500082166526-094992a72842?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s6-a2.webp",
           "targetType": "ending",
           "targetKey": "Linh hồn của lớp"
         }
@@ -142,18 +142,18 @@ export const SHOWCASE_PATH = {
     },
     {
       "key": "s7",
-      "sceneImageUrl": "https://images.unsplash.com/photo-1556901596-44a003a4728d?w=1080&q=80&auto=format&fit=crop",
+      "sceneImageUrl": "https://rankev-web.vercel.app/classics/sakura/s7.webp",
       "text": "Con mèo dẫn bạn tới một phòng học bỏ hoang. Trên bàn giáo viên là cuốn nhật ký cũ của một học sinh từ 30 năm trước.",
       "answers": [
         {
           "label": "Mở ra đọc",
-          "imageUrl": "https://images.unsplash.com/photo-1654124803048-597350406baf?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s7-a1.webp",
           "targetType": "ending",
           "targetKey": "Người giữ bí mật"
         },
         {
           "label": "Mang tới cho thầy chủ nhiệm",
-          "imageUrl": "https://images.unsplash.com/photo-1511629091441-ee46146481b6?w=1080&q=80&auto=format&fit=crop",
+          "imageUrl": "https://rankev-web.vercel.app/classics/sakura/s7-a2.webp",
           "targetType": "ending",
           "targetKey": "Lớp trưởng tương lai"
         }
