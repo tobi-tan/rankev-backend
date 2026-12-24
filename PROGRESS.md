@@ -157,3 +157,4 @@ Nâng cấp phiên live: **phòng chờ → thi → công bố**. **Cần migrat
 - Người tham gia không cần tài khoản. `answers`: rankie `{vote:[optionId]}` (đổi được tới khi kết thúc), path `{ending:"tên"}` (tính lần đầu). Kết quả có `tally`. Phiếu trong phiên KHÔNG cộng vào số công khai.
 - `PATCH /live-sessions/:id {name}`, `DELETE /live-sessions/:id` (chỉ chủ phiên). `GET /users/me/sessions` có thêm `postType, deckMode, code`.
 - `RATE_LIMIT_MAX` (mặc định 300/phút); route tham gia phiên có hạn mức riêng 3000/phút cho lớp đông chung Wi-Fi. Không cần migration.
+- `GET /feed/daily`: câu hỏi hôm nay, xoay vòng theo ngày (giờ Việt Nam) trong các bài #kinhdien của @rankev.

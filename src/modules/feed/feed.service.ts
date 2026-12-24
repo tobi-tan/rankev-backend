@@ -468,3 +468,31 @@ export async function listClassics(viewerId: string | undefined, limit = 12): Pr
     .slice(0, limit)
     .map((x) => x.it);
 }
+
+/**
+ * CÂU HỎI HÔM NAY: mỗi ngày (giờ Việt Nam) một trận #kinhdien của @rankev, chung cho mọi người.
+ * Xoay vòng theo số ngày; chỉ tính bài có từ trước hôm nay để câu của ngày không đổi giữa chừng.
+ */
+export async function getDailyQuestion(now = new Date()): Promise<FeedSummary | null> {
+  const VN = 7 * 3600_000;
+  const day = Math.floor((now.getTime() + VN) / 86_400_000);
+  const startOfDay = new Date(day * 86_400_000 - VN);
+  const rows = await db
+    .select({ post: posts, author: users })
+    .from(posts)
+    .innerJoin(users, eq(users.id, posts.authorId))
+    .where(
+      and(
+        eq(users.handle, 'rankev'),
+        eq(posts.type, 'rankie'),
+        isNull(posts.deletedAt),
+        sql`COALESCE(${posts.tags}, '[]'::jsonb) @> '["kinhdien"]'::jsonb`,
+        sql`${posts.createdAt} < ${startOfDay.toISOString()}::timestamptz`,
+        listablePostCond(undefined),
+      ),
+    )
+    .orderBy(posts.createdAt, posts.id);
+  if (!rows.length) return null;
+  const [item] = await buildSummaries([rows[day % rows.length]]);
+  return item ?? null;
+}

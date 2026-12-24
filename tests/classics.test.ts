@@ -5,6 +5,7 @@ import { pool, db } from '../src/db';
 import { deckOptions, deckQuestions, passwordResets, pathEndings, pathQuestions, posts, rankieOptions, series, seriesPosts, users } from '../src/db/schema';
 import { buildApp, registerUser, bearer } from './helpers';
 import { ensureClassics, LEGACY_CLASSICS_SERIES, RETIRED_MATCHUPS } from '../src/modules/classics/classics';
+import { getDailyQuestion } from '../src/modules/feed/feed.service';
 import { outbox } from '../src/lib/mailer';
 
 let app: FastifyInstance;
@@ -83,6 +84,21 @@ describe('nội dung kinh điển của @rankev', () => {
     const full = (await app.inject({ method: 'GET', url: `/posts/${target.id}`, headers: bearer(u.accessToken) })).json();
     await app.inject({ method: 'POST', url: `/rankies/${target.id}/vote`, headers: bearer(u.accessToken), payload: { optionIds: [full.options[0].id] } });
     expect((await get()).some((x) => x.id === target.id)).toBe(false);
+  });
+
+  it('câu hỏi hôm nay: chung cho mọi người, giữ nguyên trong ngày, hôm sau đổi, tối thiểu là bài #kinhdien', async () => {
+    await ensureClassics();
+    const D = (iso: string) => getDailyQuestion(new Date(iso));
+    // 2099: mọi bài đều đã có từ trước. 17:00 UTC = 0 giờ Việt Nam.
+    const morning = await D('2099-05-01T17:00:00Z');
+    const night = await D('2099-05-02T16:59:00Z');
+    const next = await D('2099-05-02T17:00:00Z');
+    expect(morning!.tags).toContain('kinhdien');
+    expect(night!.id).toBe(morning!.id);
+    expect(next!.id).not.toBe(morning!.id);
+    const res = await app.inject({ method: 'GET', url: '/feed/daily' });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toHaveProperty('item');
   });
 
   it('ảnh thật (Unsplash không ghi nguồn, Wikimedia có ghi nguồn); ảnh chủ app tự đổi thì không bị ghi đè', async () => {
