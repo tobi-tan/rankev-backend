@@ -1,7 +1,7 @@
 import { and, desc, eq, inArray, isNull, ne, sql } from 'drizzle-orm';
 import { listablePostCond } from '../posts/access';
 import { db } from '../../db';
-import { users, posts, participations, deckQuestions, deckOptions } from '../../db/schema';
+import { users, posts, participations, deckQuestions, deckOptions, rankieOptions, votes } from '../../db/schema';
 import { conflict, notFound } from '../../lib/errors';
 import { summariesByIds, type FeedSummary } from '../feed/feed.service';
 import { toPublicUser, type PublicUser } from './users.serializer';
@@ -112,7 +112,7 @@ export interface HistoryItem {
   participatedAt: string;
 }
 
-/** Participation history (Path endings + Deck results), newest first. */
+/** Participation history (phiếu bình chọn + Path endings + Deck results), newest first. */
 export async function getHistory(userId: string): Promise<HistoryItem[]> {
   const rows = await db
     .select({ part: participations, post: posts })
@@ -146,7 +146,7 @@ export async function getHistory(userId: string): Promise<HistoryItem[]> {
     }
   }
 
-  return rows.map((r) => ({
+  const played: HistoryItem[] = rows.map((r) => ({
     postId: r.part.postId,
     type: r.part.type,
     deckMode: r.part.deckMode,
@@ -163,6 +163,50 @@ export async function getHistory(userId: string): Promise<HistoryItem[]> {
     correct: correctBy.get(r.part.postId) ?? null,
     participatedAt: r.part.updatedAt.toISOString(),
   }));
+
+  // Phiếu bình chọn nằm ở bảng riêng. Bỏ trận của giải đấu (xem ở giải) và bài đã xoá.
+  const voteRows = await db
+    .select({ vote: votes, post: posts })
+    .from(votes)
+    .innerJoin(posts, eq(posts.id, votes.rankieId))
+    .where(
+      and(
+        eq(votes.userId, userId),
+        isNull(posts.deletedAt),
+        sql`NOT EXISTS (SELECT 1 FROM tournament_matches tm WHERE tm.rankie_post_id = ${posts.id})`,
+      ),
+    )
+    .orderBy(desc(votes.updatedAt))
+    .limit(100);
+  const labelBy = new Map<string, string>();
+  if (voteRows.length) {
+    const os = await db
+      .select({ id: rankieOptions.id, label: rankieOptions.label })
+      .from(rankieOptions)
+      .where(inArray(rankieOptions.rankieId, voteRows.map((r) => r.vote.rankieId)));
+    for (const o of os) if (o.label) labelBy.set(o.id, o.label);
+  }
+  const voted: HistoryItem[] = voteRows
+    .filter((r) => r.vote.optionIds.length > 0)
+    .map((r) => ({
+      postId: r.vote.rankieId,
+      type: 'rankie',
+      deckMode: null,
+      title: r.post.title,
+      category: r.post.category,
+      endingName: null,
+      score: null,
+      correctCount: null,
+      totalGradable: null,
+      detail: r.vote.optionIds.map((id) => labelBy.get(id)).filter(Boolean).join(', ') || null,
+      answers: null,
+      maxScore: null,
+      passingScore: null,
+      correct: null,
+      participatedAt: r.vote.updatedAt.toISOString(),
+    }));
+
+  return [...played, ...voted].sort((a, b) => b.participatedAt.localeCompare(a.participatedAt)).slice(0, 100);
 }
 
 /**

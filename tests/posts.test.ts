@@ -55,6 +55,25 @@ describe('posts + rankie', () => {
     expect(results.json().totalVotes).toBe(1);
   });
 
+  it('lịch sử tham gia có cả bài đã bình chọn, bỏ phiếu rút lại và bài đã xoá', async () => {
+    const { accessToken } = await registerUser(app);
+    const author = await registerUser(app);
+    const kept = await createRankie(app, author.accessToken, { title: 'Còn đây' });
+    const undone = await createRankie(app, author.accessToken, { title: 'Rút phiếu' });
+    const gone = await createRankie(app, author.accessToken, { title: 'Bị xoá' });
+    const voteOn = (rk: any, optionIds: string[]) =>
+      app.inject({ method: 'POST', url: `/rankies/${rk.id}/vote`, headers: bearer(accessToken), payload: { optionIds } });
+    for (const rk of [kept, undone, gone]) expect((await voteOn(rk, [rk.options[0].id])).statusCode).toBe(200);
+    await app.inject({ method: 'DELETE', url: `/rankies/${undone.id}/vote`, headers: bearer(accessToken) });
+    await app.inject({ method: 'DELETE', url: `/posts/${gone.id}`, headers: bearer(author.accessToken) });
+
+    const res = await app.inject({ method: 'GET', url: '/users/me/history', headers: bearer(accessToken) });
+    expect(res.statusCode).toBe(200);
+    expect(res.json().items.map((i: any) => [i.type, i.postId, i.detail])).toEqual([
+      ['rankie', kept.id, kept.options[0].label],
+    ]);
+  });
+
   it('hẹn giờ lên sóng: chặn bình chọn trước opensAt, mở khi bỏ giờ', async () => {
     const { accessToken } = await registerUser(app);
     const future = new Date(Date.now() + 3600_000).toISOString();
