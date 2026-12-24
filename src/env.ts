@@ -9,6 +9,8 @@ const EnvSchema = z.object({
   ACCESS_TOKEN_TTL: z.string().default('15m'),
   REFRESH_TOKEN_TTL_DAYS: z.coerce.number().int().positive().default(7),
   CORS_ORIGIN: z.string().default(''),
+  // Số lượt gọi tối đa mỗi phút cho một IP.
+  RATE_LIMIT_MAX: z.coerce.number().int().positive().default(300),
   // Bật SSL cho kết nối Postgres (đặt 'true' khi DB bắt buộc TLS). Mặc định tắt.
   DATABASE_SSL: z.string().optional(),
 

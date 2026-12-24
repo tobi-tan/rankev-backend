@@ -150,3 +150,10 @@ Nâng cấp phiên live: **phòng chờ → thi → công bố**. **Cần migrat
 - Sau khi push backend → **nhớ Redeploy Railway thủ công**.
 - Có thêm migration → **chạy quy trình 2 bước ở §3**.
 - Test nhiều người tham gia: mở nhiều tab/thiết bị với link `?join=MÃ`, mỗi tab một tên.
+
+## Cập nhật 2026-12-24: phiên trực tiếp cho mọi loại bài
+
+- `POST /live-sessions` nhận cả rankie/path/deck, thêm `durationMinutes`. Rankie/Path mở là chạy ngay; không đặt giờ thì tự đóng sau 12 tiếng.
+- Người tham gia không cần tài khoản. `answers`: rankie `{vote:[optionId]}` (đổi được tới khi kết thúc), path `{ending:"tên"}` (tính lần đầu). Kết quả có `tally`. Phiếu trong phiên KHÔNG cộng vào số công khai.
+- `PATCH /live-sessions/:id {name}`, `DELETE /live-sessions/:id` (chỉ chủ phiên). `GET /users/me/sessions` có thêm `postType, deckMode, code`.
+- `RATE_LIMIT_MAX` (mặc định 300/phút); route tham gia phiên có hạn mức riêng 3000/phút cho lớp đông chung Wi-Fi. Không cần migration.

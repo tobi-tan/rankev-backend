@@ -6,9 +6,15 @@ import {
   posts,
   deckQuestions,
   deckOptions,
+  pathEndings,
+  rankieOptions,
 } from '../../db/schema';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { getDeckById } from '../decks/decks.service';
+import { getPathById } from '../paths/paths.service';
+import { getRankieById } from '../posts/posts.service';
+import { assertPostAccess } from '../posts/access';
+import { validateSelection } from '../rankies/rankies.service';
 import * as hub from '../../realtime/hub';
 
 // Mã join 6 ký tự (bỏ ký tự dễ nhầm: 0/O, 1/I).
@@ -17,6 +23,18 @@ function genCode(): string {
   let c = '';
   for (let i = 0; i < 6; i++) c += chars[Math.floor(Math.random() * chars.length)];
   return c;
+}
+/** Mã chưa phiên nào dùng (cột code không có ràng buộc duy nhất nên phải tự tránh trùng). */
+async function freeCode(): Promise<string> {
+  for (;;) {
+    const code = genCode();
+    const [taken] = await db
+      .select({ id: presentationSessions.id })
+      .from(presentationSessions)
+      .where(eq(presentationSessions.code, code))
+      .limit(1);
+    if (!taken) return code;
+  }
 }
 function normalizeAnswer(a: unknown): string[] {
   if (Array.isArray(a)) return a.filter((x): x is string => typeof x === 'string');
@@ -28,6 +46,8 @@ function setEqual(a: string[], b: string[]): boolean {
   const sb = new Set(b);
   return a.every((x) => sb.has(x));
 }
+
+const MAX_PARTICIPANTS = 2000; // chặn lạm dụng: mỗi phiên tối đa ngần này lượt vào
 
 type Phase = 'waiting' | 'live' | 'ended';
 type SessionRow = typeof presentationSessions.$inferSelect;
@@ -55,6 +75,7 @@ async function finalizeSession(sessionId: string): Promise<void> {
     .set({
       endedAt: new Date(),
       participants: parts.length,
+      totalVotes: submitted.length,
       avgScore: avgScore === null ? null : avgScore.toString(),
     })
     // chỉ chốt 1 lần (tránh đè khi 2 request cùng finalize).
@@ -77,7 +98,13 @@ async function finalizeIfExpired(s: SessionRow): Promise<boolean> {
 }
 
 /** Presenter mở một phiên trực tiếp cho bài của mình → trả về id + mã join. */
-export async function createLiveSession(hostId: string, postId: string, name?: string) {
+export async function createLiveSession(
+  hostId: string,
+  postId: string,
+  name?: string,
+  durationMinutes?: number | null,
+) {
+  await assertPostAccess(postId, hostId);
   const [post] = await db
     .select({ id: posts.id, authorId: posts.authorId, type: posts.type, allowGuestPresent: posts.allowGuestPresent })
     .from(posts)
@@ -86,10 +113,16 @@ export async function createLiveSession(hostId: string, postId: string, name?: s
   // Chủ bài luôn được; người khác chỉ được nếu chủ bài đã bật "cho phép trình chiếu".
   if (post.authorId !== hostId && !post.allowGuestPresent)
     throw forbidden('Chủ bài chưa cho phép người khác trình chiếu bài này');
-  if (post.type !== 'deck') throw badRequest('Hiện chỉ hỗ trợ trình chiếu trực tiếp cho Survey/Exam');
+  if (!['deck', 'rankie', 'path'].includes(post.type)) throw badRequest('Loại bài này chưa trình chiếu trực tiếp được');
+  // Survey/Exam có phòng chờ (liveAt null). Rankie/Path: quét mã là tham gia ngay, mở phiên = bắt đầu luôn.
+  const now = new Date();
+  const instant = post.type !== 'deck';
+  // Rankie/Path không đặt giờ vẫn tự đóng sau 12 tiếng, phòng khi chủ phiên tắt trình duyệt mà quên kết thúc.
+  const minutes = durationMinutes && durationMinutes > 0 ? durationMinutes : 12 * 60;
+  const endsAt = instant ? new Date(now.getTime() + minutes * 60000) : null;
   const [row] = await db
     .insert(presentationSessions)
-    .values({ postId, hostId, name: name ?? null, code: genCode() }) // liveAt null → phòng chờ
+    .values({ postId, hostId, name: name ?? null, code: await freeCode(), liveAt: instant ? now : null, endsAt })
     .returning();
   return { id: row.id, code: row.code, postId };
 }
@@ -126,7 +159,14 @@ export async function getSessionByCode(code: string) {
   if (!s) throw notFound('Không tìm thấy phiên với mã này');
   await finalizeIfExpired(s);
   const [fresh] = await db.select().from(presentationSessions).where(eq(presentationSessions.id, s.id));
-  const post = await getDeckById(fresh.postId); // deck view — serializer đã ẩn `correct`
+  const [kind] = await db.select({ type: posts.type }).from(posts).where(eq(posts.id, fresh.postId));
+  // Xem như khách (không viewerId): serializer của deck đã ẩn `correct`.
+  const post =
+    kind?.type === 'rankie'
+      ? await getRankieById(fresh.postId)
+      : kind?.type === 'path'
+        ? await getPathById(fresh.postId)
+        : await getDeckById(fresh.postId);
   return {
     sessionId: fresh.id,
     code: fresh.code,
@@ -145,6 +185,11 @@ export async function joinSession(sessionId: string, name: string) {
   if (!s) throw notFound('Session not found');
   await finalizeIfExpired(s);
   if (phaseOf(s) === 'ended') throw badRequest('Phiên đã kết thúc');
+  const [{ n }] = await db
+    .select({ n: sql<number>`count(*)::int` })
+    .from(liveParticipants)
+    .where(eq(liveParticipants.sessionId, sessionId));
+  if (n >= MAX_PARTICIPANTS) throw badRequest('Phiên đã đủ người');
   const [row] = await db
     .insert(liveParticipants)
     .values({ sessionId, name: (name || '').trim().slice(0, 60) || 'Ẩn danh' })
@@ -175,9 +220,41 @@ export async function submitLiveAnswers(
   if (phase === 'ended') throw badRequest('Đã hết thời gian làm bài');
 
   const [post] = await db
-    .select({ deckMode: posts.deckMode })
+    .select({ type: posts.type, deckMode: posts.deckMode, votingType: posts.votingType })
     .from(posts)
     .where(eq(posts.id, s.postId));
+
+  // Rankie / Path: phiếu & kết quả chỉ tính TRONG phiên, không cộng vào số liệu công khai của bài
+  // (người quét mã không cần tài khoản nên không chống được bầu nhiều lần).
+  if (post?.type === 'rankie' || post?.type === 'path') {
+    let clean: Record<string, unknown>;
+    if (post.type === 'rankie') {
+      const valid = await db
+        .select({ id: rankieOptions.id })
+        .from(rankieOptions)
+        .where(eq(rankieOptions.rankieId, s.postId));
+      const ids = [...new Set(normalizeAnswer(answers.vote))];
+      if (ids.some((id) => !valid.some((v) => v.id === id))) throw badRequest('Lựa chọn không thuộc bài này');
+      validateSelection(post.votingType, ids, valid.length);
+      clean = { vote: ids }; // đổi ý được tới khi phiên kết thúc
+    } else {
+      if (p.submittedAt) return { submitted: true }; // chơi lại không đổi kết quả đã tính cho buổi
+      const ending = normalizeAnswer(answers.ending)[0];
+      const [hit] = await db
+        .select({ name: pathEndings.name })
+        .from(pathEndings)
+        .where(and(eq(pathEndings.postId, s.postId), eq(pathEndings.name, ending ?? '')));
+      if (!hit) throw badRequest('Kết quả không thuộc bài này');
+      clean = { ending };
+    }
+    await db
+      .update(liveParticipants)
+      .set({ answers: clean, submittedAt: new Date() })
+      .where(eq(liveParticipants.id, participantId));
+    void pushLiveUpdate(sessionId);
+    return { submitted: true };
+  }
+
   const questions = await db.select().from(deckQuestions).where(eq(deckQuestions.postId, s.postId));
   const qIds = questions.map((q) => q.id);
   const opts = qIds.length
@@ -250,6 +327,11 @@ export async function getParticipantResult(sessionId: string, participantId: str
   };
   if (phase !== 'ended') return { ...base, revealed: false };
 
+  const [post] = await db.select({ type: posts.type }).from(posts).where(eq(posts.id, fresh.postId));
+  if (post?.type !== 'deck') {
+    return { ...base, revealed: true, answers: p.answers, tally: (await computeLiveResults(sessionId)).tally };
+  }
+
   // Đã công bố → kèm đáp án đúng để người tham gia đối chiếu (không còn nguy cơ gian lận).
   const questions = await db.select().from(deckQuestions).where(eq(deckQuestions.postId, fresh.postId));
   const qIds = questions.map((q) => q.id);
@@ -315,7 +397,15 @@ export async function computeLiveResults(sessionId: string) {
   const avgScore = submitted.length
     ? Math.round((submitted.reduce((a, p) => a + Number(p.score ?? 0), 0) / submitted.length) * 10) / 10
     : null;
+  // Rankie/Path: đếm theo lựa chọn (id) hoặc tên kết quả. Survey/Exam: để trống.
+  const tally: Record<string, number> = {};
+  for (const p of submitted) {
+    const a = p.answers as { vote?: unknown; ending?: unknown } | null;
+    for (const key of [...normalizeAnswer(a?.vote), ...normalizeAnswer(a?.ending)]) tally[key] = (tally[key] ?? 0) + 1;
+  }
   return {
+    postId: s.postId,
+    tally,
     code: s.code,
     name: s.name,
     phase: phaseOf(s),
@@ -370,4 +460,24 @@ export async function pushLiveState(sessionId: string): Promise<void> {
   } catch {
     /* bỏ qua */
   }
+}
+
+/** Đặt lại tên phiên (hiện trong Lịch sử trình chiếu). */
+export async function renameLiveSession(sessionId: string, hostId: string, name: string) {
+  const rows = await db
+    .update(presentationSessions)
+    .set({ name: name.trim() || null })
+    .where(and(eq(presentationSessions.id, sessionId), eq(presentationSessions.hostId, hostId)))
+    .returning({ id: presentationSessions.id, name: presentationSessions.name });
+  if (!rows[0]) throw notFound('Session not found');
+  return rows[0];
+}
+
+/** Xoá phiên khỏi lịch sử (kèm danh sách người tham gia). Chỉ chủ phiên. */
+export async function deleteLiveSession(sessionId: string, hostId: string): Promise<void> {
+  const rows = await db
+    .delete(presentationSessions)
+    .where(and(eq(presentationSessions.id, sessionId), eq(presentationSessions.hostId, hostId)))
+    .returning({ id: presentationSessions.id });
+  if (!rows[0]) throw notFound('Session not found');
 }

@@ -69,7 +69,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       crossOriginResourcePolicy: { policy: 'cross-origin' },
     });
     await app.register(rateLimit, {
-      max: 300,
+      max: env.RATE_LIMIT_MAX,
       timeWindow: '1 minute',
       // health checks + static uploads shouldn't count against the limit
       allowList: (req) => req.url === '/health' || req.url.startsWith('/uploads/'),

@@ -22,7 +22,7 @@ function uniq(ids: string[]): string[] {
 }
 
 /** Enforce selection count rules per voting type. */
-function validateSelection(
+export function validateSelection(
   votingType: string | null,
   selected: string[],
   optionCount: number,
