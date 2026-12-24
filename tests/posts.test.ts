@@ -72,6 +72,7 @@ describe('posts + rankie', () => {
     expect(res.json().items.map((i: any) => [i.type, i.postId, i.detail])).toEqual([
       ['rankie', kept.id, kept.options[0].label],
     ]);
+    expect(res.json().items[0].answers).toMatchObject({ optionIds: [kept.options[0].id], tapCount: 1 });
   });
 
   it('hẹn giờ lên sóng: chặn bình chọn trước opensAt, mở khi bỏ giờ', async () => {

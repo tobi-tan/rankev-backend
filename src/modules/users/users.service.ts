@@ -177,7 +177,7 @@ export async function getHistory(userId: string): Promise<HistoryItem[]> {
       ),
     )
     .orderBy(desc(votes.updatedAt))
-    .limit(100);
+    .limit(500);
   const labelBy = new Map<string, string>();
   if (voteRows.length) {
     const os = await db
@@ -199,14 +199,15 @@ export async function getHistory(userId: string): Promise<HistoryItem[]> {
       correctCount: null,
       totalGradable: null,
       detail: r.vote.optionIds.map((id) => labelBy.get(id)).filter(Boolean).join(', ') || null,
-      answers: null,
+      // Đủ để app khôi phục "đã chọn" trên bảng tin sau khi tải lại.
+      answers: { optionIds: r.vote.optionIds, tapCount: r.vote.tapCount, votingType: r.post.votingType },
       maxScore: null,
       passingScore: null,
       correct: null,
       participatedAt: r.vote.updatedAt.toISOString(),
     }));
 
-  return [...played, ...voted].sort((a, b) => b.participatedAt.localeCompare(a.participatedAt)).slice(0, 100);
+  return [...played, ...voted].sort((a, b) => b.participatedAt.localeCompare(a.participatedAt));
 }
 
 /**

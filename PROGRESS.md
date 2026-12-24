@@ -158,3 +158,5 @@ Nâng cấp phiên live: **phòng chờ → thi → công bố**. **Cần migrat
 - `PATCH /live-sessions/:id {name}`, `DELETE /live-sessions/:id` (chỉ chủ phiên). `GET /users/me/sessions` có thêm `postType, deckMode, code`.
 - `RATE_LIMIT_MAX` (mặc định 300/phút); route tham gia phiên có hạn mức riêng 3000/phút cho lớp đông chung Wi-Fi. Không cần migration.
 - `GET /feed/daily`: câu hỏi hôm nay, xoay vòng theo ngày (giờ Việt Nam) trong các bài #kinhdien của @rankev.
+
+- 24/12/2026: `GET /users/me/history` trả thêm bài đã bình chọn (`type: rankie`, `answers: {optionIds, tapCount, votingType}`) để app khôi phục phiếu sau khi tải lại.
