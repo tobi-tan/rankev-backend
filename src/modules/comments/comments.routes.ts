@@ -8,7 +8,7 @@ import {
   rankCommentSchema,
 } from './comments.schemas';
 import * as svc from './comments.service';
-import { assertPostAccess } from '../posts/access';
+import { assertPostAccess, readWithAccess } from '../posts/access';
 
 export default async function commentsRoutes(app: FastifyInstance): Promise<void> {
   // GET /posts/:id/comments?parentId=&cursor=&limit=
@@ -17,8 +17,7 @@ export default async function commentsRoutes(app: FastifyInstance): Promise<void
     { preHandler: optionalAuth },
     async (req) => {
       const query = parse(listCommentsQuerySchema, req.query);
-      await assertPostAccess(req.params.id, req.user?.id);
-      return svc.listComments(req.params.id, query, req.user?.id);
+      return readWithAccess(req.params.id, req.user?.id, () => svc.listComments(req.params.id, query, req.user?.id));
     },
   );
 

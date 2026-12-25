@@ -4,12 +4,14 @@ import { badRequest } from '../../lib/errors';
 import { authenticate, optionalAuth, requireUserId } from '../../plugins/auth';
 import { createRankieSchema, listPostsQuerySchema, updatePostSchema } from './posts.schemas';
 import { notifyNewPost, createMentionNotifications } from '../notifications/notifications.service';
-import { assertPostAccess } from './access';
+import { assertPostAccess, readWithAccess } from './access';
 import * as postsService from './posts.service';
 import { createPathSchema } from '../paths/paths.schemas';
 import * as pathsService from '../paths/paths.service';
 import { createDeckSchema } from '../decks/decks.schemas';
 import * as decksService from '../decks/decks.service';
+
+const kindCache = new Map<string, string>();
 
 export default async function postsRoutes(app: FastifyInstance): Promise<void> {
   // GET /posts?type=rankie&category=&cursor=&limit=
@@ -22,11 +24,18 @@ export default async function postsRoutes(app: FastifyInstance): Promise<void> {
   app.get<{ Params: { id: string } }>('/:id', { preHandler: optionalAuth }, async (req) => {
     const viewerId = req.user?.id;
     // Bài đã xoá / chỉ mình tôi / đã ẩn / hai bên chặn nhau → 404 với người không phải chủ.
-    await assertPostAccess(req.params.id, viewerId);
-    const kind = await postsService.getPostKind(req.params.id);
-    if (kind === 'path') return pathsService.getPathById(req.params.id, viewerId);
-    if (kind === 'deck') return decksService.getDeckById(req.params.id, viewerId);
-    return postsService.getRankieById(req.params.id, viewerId);
+    const id = req.params.id;
+    const load = (kind: string) =>
+      kind === 'path' ? pathsService.getPathById(id, viewerId)
+        : kind === 'deck' ? decksService.getDeckById(id, viewerId)
+          : postsService.getRankieById(id, viewerId);
+    // Loại bài không bao giờ đổi → nhớ lại, lần sau đọc luôn song song với kiểm tra quyền.
+    const known = kindCache.get(id);
+    if (known) return readWithAccess<unknown>(id, viewerId, () => load(known));
+    const { type } = await assertPostAccess(id, viewerId);
+    if (kindCache.size > 5000) kindCache.clear();
+    kindCache.set(id, type);
+    return load(type);
   });
 
   // POST /posts — create rankie | path | deck (dispatched on body.type).

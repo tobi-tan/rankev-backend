@@ -129,29 +129,28 @@ export async function updateDeck(id: string, authorId: string, input: CreateDeck
 }
 
 async function loadDeck(id: string) {
-  const [post] = await db.select().from(posts).where(eq(posts.id, id));
+  const [rows, questions, options] = await Promise.all([
+    db.select({ post: posts, author: users }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(eq(posts.id, id)),
+    db.select().from(deckQuestions).where(eq(deckQuestions.postId, id)),
+    db.select().from(deckOptions).where(
+      inArray(deckOptions.questionId, db.select({ id: deckQuestions.id }).from(deckQuestions).where(eq(deckQuestions.postId, id))),
+    ),
+  ]);
+  const { post, author } = rows[0] ?? {};
   if (!post || post.type !== 'deck') throw notFound('Deck not found');
-  const questions = await db.select().from(deckQuestions).where(eq(deckQuestions.postId, id));
-  const qIds = questions.map((q) => q.id);
-  const options = qIds.length
-    ? await db.select().from(deckOptions).where(inArray(deckOptions.questionId, qIds))
-    : [];
-  return { post, questions, options };
+  return { post, author: author ?? null, questions, options };
 }
 
 export async function getDeckById(id: string, viewerId?: string): Promise<DeckView> {
-  const { post, questions, options } = await loadDeck(id);
-  // Các truy vấn phụ độc lập → 1 lượt song song.
-  const [authorRows, partRows, s, sharesCount] = await Promise.all([
-    db.select().from(users).where(eq(users.id, post.authorId)),
+  // Độc lập nhau → 1 lượt song song.
+  const [{ post, author, questions, options }, partRows, s, sharesCount] = await Promise.all([
+    loadDeck(id),
     viewerId
       ? db.select().from(participations).where(and(eq(participations.userId, viewerId), eq(participations.postId, id)))
       : Promise.resolve([]),
     getPostSeries(id), // đính kèm series (chapter) để web nhóm/chuyển chapter
     countSharesOne(id),
   ]);
-  const author = authorRows[0];
-
   const optionsByQuestion = new Map<string, DeckOption[]>();
   for (const o of options) {
     const list = optionsByQuestion.get(o.questionId) ?? [];

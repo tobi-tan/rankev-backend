@@ -86,12 +86,9 @@ export async function getPostKind(id: string): Promise<'rankie' | 'path' | 'deck
 }
 
 export async function getRankieById(id: string, viewerId?: string): Promise<RankieView> {
-  const [post] = await db.select().from(posts).where(eq(posts.id, id));
-  if (!post || post.type !== 'rankie') throw notFound('Rankie not found');
-
-  // Mọi truy vấn phụ độc lập → 1 lượt song song.
-  const [author, options, myVote, bookmarked, s, tmRows, sharesCount] = await Promise.all([
-    fetchAuthor(post.authorId),
+  // Mọi truy vấn độc lập → 1 lượt song song.
+  const [postRows, options, myVote, bookmarked, s, tmRows, sharesCount] = await Promise.all([
+    db.select({ post: posts, author: users }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(eq(posts.id, id)),
     db.select().from(rankieOptions).where(eq(rankieOptions.rankieId, id)),
     fetchMyVote(id, viewerId),
     fetchBookmarked(id, viewerId),
@@ -105,9 +102,11 @@ export async function getRankieById(id: string, viewerId?: string): Promise<Rank
       .limit(1),
     countSharesOne(id),
   ]);
+  const { post, author = null } = postRows[0] ?? {};
+  if (!post || post.type !== 'rankie') throw notFound('Rankie not found');
   const tm = tmRows[0];
 
-  const view = toRankieView(post, author, options, myVote, bookmarked);
+  const view = toRankieView(post, author ? toPublicUser(author) : null, options, myVote, bookmarked);
   const wName = (tm?.winnerRef as { name?: string } | null)?.name;
   const aName = (tm?.aRef as { name?: string } | null)?.name;
   return {

@@ -200,13 +200,10 @@ export async function updatePath(id: string, authorId: string, input: CreatePath
 }
 
 export async function getPathById(id: string, viewerId?: string): Promise<PathView> {
-  const [post] = await db.select().from(posts).where(eq(posts.id, id));
-  if (!post || post.type !== 'path') throw notFound('Path not found');
-
-  // Mọi truy vấn còn lại độc lập nhau → chạy song song (trước đây ~8 lượt tuần tự làm
+  // Mọi truy vấn độc lập nhau → chạy song song (trước đây ~8 lượt tuần tự làm
   // mở Path chậm, nhất là khi DB ở xa).
-  const [authorRows, questions, answers, endings, partRows, unlocks, s, sharesCount] = await Promise.all([
-    db.select().from(users).where(eq(users.id, post.authorId)),
+  const [postRows, questions, answers, endings, partRows, unlocks, s, sharesCount] = await Promise.all([
+    db.select({ post: posts, author: users }).from(posts).leftJoin(users, eq(users.id, posts.authorId)).where(eq(posts.id, id)),
     db.select().from(pathQuestions).where(eq(pathQuestions.postId, id)),
     db
       .select()
@@ -233,7 +230,8 @@ export async function getPathById(id: string, viewerId?: string): Promise<PathVi
     getPostSeries(id), // đính kèm series (chapter) để web nhóm/chuyển chapter
     countSharesOne(id),
   ]);
-  const author = authorRows[0];
+  const { post, author } = postRows[0] ?? {};
+  if (!post || post.type !== 'path') throw notFound('Path not found');
 
   const answersByQuestion = new Map<string, PathAnswer[]>();
   for (const a of answers) {
