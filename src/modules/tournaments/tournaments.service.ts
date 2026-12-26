@@ -736,43 +736,38 @@ export async function listTournamentFeed(limit = 30, viewerId?: string, onlyIds?
     .orderBy(desc(tournaments.createdAt))
     .limit(limit);
   const ids = tRows.map((r) => r.t.id);
-  const bookmarkedSet = new Set<string>();
-  if (viewerId && ids.length) {
-    const bmRows = await db
-      .select({ tid: tournamentBookmarks.tournamentId })
-      .from(tournamentBookmarks)
-      .where(and(eq(tournamentBookmarks.userId, viewerId), inArray(tournamentBookmarks.tournamentId, ids)));
-    for (const b of bmRows) bookmarkedSet.add(b.tid);
-  }
-  const matchRows = ids.length
-    ? await db
-        .select({ tid: tournamentMatches.tournamentId, round: tournamentMatches.round, postId: tournamentMatches.rankiePostId })
-        .from(tournamentMatches)
-        .where(inArray(tournamentMatches.tournamentId, ids))
-    : [];
-  const postIds = matchRows.map((m) => m.postId).filter((x): x is string => !!x);
-  const voteRows = postIds.length
-    ? await db
-        .select({ postId: rankieOptions.rankieId, votes: rankieOptions.votes })
-        .from(rankieOptions)
-        .where(inArray(rankieOptions.rankieId, postIds))
-    : [];
-  const votesByPost = new Map<string, number>();
-  for (const v of voteRows) votesByPost.set(v.postId, (votesByPost.get(v.postId) ?? 0) + Number(v.votes));
+  if (!ids.length) return [];
+  // Các số liệu kèm theo hỏi song song: một lượt thay cho năm lượt nối tiếp.
+  const [bmRows, matchRows, ccRows, sharesBy] = await Promise.all([
+    viewerId
+      ? db
+          .select({ tid: tournamentBookmarks.tournamentId })
+          .from(tournamentBookmarks)
+          .where(and(eq(tournamentBookmarks.userId, viewerId), inArray(tournamentBookmarks.tournamentId, ids)))
+      : [],
+    db
+      .select({
+        tid: tournamentMatches.tournamentId,
+        round: tournamentMatches.round,
+        postId: tournamentMatches.rankiePostId,
+        votes: sql<number>`COALESCE((SELECT SUM(ro.votes) FROM rankie_options ro WHERE ro.rankie_id = ${tournamentMatches.rankiePostId}), 0)`.mapWith(Number),
+      })
+      .from(tournamentMatches)
+      .where(inArray(tournamentMatches.tournamentId, ids)),
+    // Số bình luận mỗi giải (không tính đã xoá).
+    db.select({ tid: comments.tournamentId, c: count() }).from(comments).where(and(inArray(comments.tournamentId, ids), isNull(comments.deletedAt))).groupBy(comments.tournamentId),
+    countShares(ids), // lượt gửi giải qua tin nhắn
+  ]);
+  const bookmarkedSet = new Set(bmRows.map((b) => b.tid));
 
   const agg = new Map<string, { rounds: number; matchCount: number; votes: number }>();
   for (const m of matchRows) {
     const a = agg.get(m.tid) ?? { rounds: 0, matchCount: 0, votes: 0 };
     a.rounds = Math.max(a.rounds, m.round + 1);
-    if (m.postId) { a.matchCount++; a.votes += votesByPost.get(m.postId) ?? 0; }
+    if (m.postId) { a.matchCount++; a.votes += m.votes; }
     agg.set(m.tid, a);
   }
-  // Số bình luận mỗi giải (không tính đã xoá).
-  const ccRows = ids.length
-    ? await db.select({ tid: comments.tournamentId, c: count() }).from(comments).where(and(inArray(comments.tournamentId, ids), isNull(comments.deletedAt))).groupBy(comments.tournamentId)
-    : [];
   const ccBy = new Map(ccRows.map((r) => [r.tid as string, Number(r.c)]));
-  const sharesBy = await countShares(ids); // lượt gửi giải qua tin nhắn
 
   return tRows.map((r) => {
     const a = agg.get(r.t.id) ?? { rounds: 0, matchCount: 0, votes: 0 };

@@ -160,3 +160,4 @@ Nâng cấp phiên live: **phòng chờ → thi → công bố**. **Cần migrat
 - `GET /feed/daily`: câu hỏi hôm nay, xoay vòng theo ngày (giờ Việt Nam) trong các bài #kinhdien của @rankev.
 
 - 24/12/2026: `GET /users/me/history` trả thêm bài đã bình chọn (`type: rankie`, `answers: {optionIds, tapCount, votingType}`) để app khôi phục phiếu sau khi tải lại.
+- 26/12/2026: ghi phiếu gói trong hàm SQL `rk_set_vote` (migration 0039, tự chạy khi triển khai): còn 3 lượt tới Postgres thay vì hơn 10 (đo với đường truyền trễ 0,17 giây: 2,1 → 0,53 giây). `castVote`/`removeVote` tự kiểm tra quyền xem bài. `GET /tournaments` hỏi số liệu kèm song song (1,04 → 0,35 giây).

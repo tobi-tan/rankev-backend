@@ -213,6 +213,28 @@ describe('posts + rankie', () => {
     expect(feed.json().items.some((i: any) => i.id === rk.id)).toBe(true);
   });
 
+  it('không giới hạn: mỗi lần gõ một phiếu, người chọn chỉ tính một lần; nhiều lựa chọn: đổi bộ chọn đúng số', async () => {
+    const { accessToken } = await registerUser(app);
+    const vote = (id: string, optionIds: string[]) =>
+      app.inject({ method: 'POST', url: `/rankies/${id}/vote`, headers: bearer(accessToken), payload: { optionIds } });
+
+    const tap = await createRankie(app, accessToken, { votingType: 'unlimited' });
+    await vote(tap.id, [tap.options[0].id]);
+    await vote(tap.id, [tap.options[0].id]);
+    const t = (await vote(tap.id, [tap.options[0].id])).json();
+    expect(t.myVote.tapCount).toBe(3);
+    expect(t.options.map((o: any) => [o.votes, o.voters])).toEqual([[3, 1], [0, 0], [0, 0]]);
+
+    const multi = await createRankie(app, accessToken, { votingType: 'multiple' });
+    const [a, b, c] = multi.options.map((o: any) => o.id);
+    await vote(multi.id, [a, b]);
+    const m = (await vote(multi.id, [b, c])).json();
+    expect(m.options.map((o: any) => o.votes)).toEqual([0, 1, 1]);
+    expect(m.myVote.optionIds.sort()).toEqual([b, c].sort());
+    // Lựa chọn của bài khác → từ chối, không đổi số phiếu.
+    expect((await vote(multi.id, [tap.options[0].id])).statusCode).toBe(400);
+  });
+
   it('2 lần vote dồn dập cùng lúc (bấm đúp) không lỗi trùng khoá, chỉ tính 1 phiếu', async () => {
     const { accessToken } = await registerUser(app);
     const rk = await createRankie(app, accessToken, { title: 'Bấm đúp' });
