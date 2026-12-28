@@ -1,5 +1,8 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
+import { createHash } from 'node:crypto';
+import { env } from '../src/env';
+import { signDirectUpload } from '../src/modules/uploads/storage';
 import { pool } from '../src/db';
 import { bearer, buildApp, registerUser } from './helpers';
 
@@ -29,6 +32,24 @@ function multipart(buf: Buffer, mime: string, filename: string) {
 }
 
 describe('uploads', () => {
+  it('chữ ký gửi thẳng: cần đăng nhập, không có Cloudinary thì trả null', async () => {
+    expect((await app.inject({ method: 'POST', url: '/uploads/sign' })).statusCode).toBe(401);
+    const { accessToken } = await registerUser(app);
+    const res = await app.inject({ method: 'POST', url: '/uploads/sign', headers: bearer(accessToken) });
+    expect(res.json()).toEqual({ direct: null });
+  });
+
+  it('chữ ký đúng cách Cloudinary tính và không lộ khoá bí mật', async () => {
+    const old = { ...env };
+    Object.assign(env, { CLOUDINARY_CLOUD_NAME: 'demo', CLOUDINARY_API_KEY: 'key', CLOUDINARY_API_SECRET: 'bi-mat' });
+    try {
+      const d = (await signDirectUpload())!;
+      const f = d.fields;
+      expect(f.signature).toBe(createHash('sha1').update(`allowed_formats=${f.allowed_formats}&overwrite=false&public_id=${f.public_id}&timestamp=${f.timestamp}bi-mat`).digest('hex'));
+      expect(JSON.stringify(d)).not.toContain('bi-mat');
+    } finally { Object.assign(env, { CLOUDINARY_CLOUD_NAME: old.CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY: old.CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET: old.CLOUDINARY_API_SECRET }); }
+  });
+
   it('uploads an image and serves it back', async () => {
     const { accessToken } = await registerUser(app);
     const { body, contentType } = multipart(PNG, 'image/png', 'test.png');

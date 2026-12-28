@@ -40,6 +40,18 @@ export function isCloudinaryConfigured(): boolean {
   );
 }
 
+/**
+ * Chữ ký để máy người dùng gửi ảnh THẲNG lên Cloudinary (không vòng qua máy chủ).
+ * Mỗi chữ ký gắn với một tên ngẫu nhiên và chỉ nhận định dạng ảnh; Cloudinary tự huỷ sau 1 giờ.
+ */
+export async function signDirectUpload() {
+  if (!isCloudinaryConfigured()) return null;
+  const { createHash, randomBytes } = await import('node:crypto');
+  const fields = { allowed_formats: 'jpg,png,webp,gif', overwrite: 'false', public_id: `image/${randomBytes(16).toString('hex')}`, timestamp: String(Math.floor(Date.now() / 1000)) };
+  const signature = createHash('sha1').update(Object.entries(fields).map(([k, v]) => `${k}=${v}`).join('&') + env.CLOUDINARY_API_SECRET).digest('hex');
+  return { url: `https://api.cloudinary.com/v1_1/${env.CLOUDINARY_CLOUD_NAME}/image/upload`, fields: { ...fields, api_key: env.CLOUDINARY_API_KEY as string, signature } };
+}
+
 /** Upload lên Cloudinary bằng signed upload (fetch + crypto, không cần SDK). Trả secure_url. */
 async function uploadToCloudinary(
   key: string,

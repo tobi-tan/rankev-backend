@@ -3,7 +3,7 @@ import { extname } from 'node:path';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { badRequest } from '../../lib/errors';
 import { authenticate } from '../../plugins/auth';
-import { putObject, UPLOAD_DIR } from './storage';
+import { putObject, signDirectUpload, UPLOAD_DIR } from './storage';
 
 // Giữ export cũ để app.ts vẫn tạo/serve thư mục uploads local như trước.
 export { UPLOAD_DIR };
@@ -37,6 +37,8 @@ async function handleUpload(req: FastifyRequest, reply: FastifyReply, subdir: 'i
 export default async function uploadsRoutes(app: FastifyInstance): Promise<void> {
   // POST /uploads/image
   app.post('/image', { preHandler: authenticate }, (req, reply) => handleUpload(req, reply, 'image'));
+  // POST /uploads/sign — chữ ký gửi ảnh thẳng lên kho ảnh; { direct: null } nếu máy chủ không dùng Cloudinary
+  app.post('/sign', { preHandler: authenticate }, async () => ({ direct: await signDirectUpload() }));
   // POST /uploads/scene — scene images for Visual Scene Builder (Path)
   app.post('/scene', { preHandler: authenticate }, (req, reply) => handleUpload(req, reply, 'scene'));
   // POST /uploads/video — video ngắn cho ảnh bìa / lựa chọn (mp4, webm, mov ≤ 40MB)

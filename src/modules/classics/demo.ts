@@ -57,6 +57,10 @@ const RANKIES = [
     options: pics([['Bắp nướng', 'bap-nuong'], ['Khoai nướng', 'khoai-nuong'], ['Chè', 'che'], ['Trà sữa', 'tra-sua'], ['Bánh tráng trộn', 'banh-trang'], ['Kem dừa', 'kem-dua'], ['Bánh bao', 'banh-bao'], ['Xoài chấm muối ớt', 'xoai']]) },
   { title: 'Quả bóng nào nảy giống thật hơn?', caption: 'Hai video chạy khớp nhau từng khung hình. Bấm 1x để xem chậm lại và nhìn lúc bóng chạm đất.', tags: ['video', 'hoathinh'], votingType: 'single', chartType: 'head_to_head',
     options: pics([['Bóng cứng', 'bong-cung.mp4'], ['Bóng biết nhún', 'bong-mem.mp4']]) },
+  { title: 'Trà sữa hay Chè?', caption: 'Chạm bao nhiêu lần cũng được. Phe nào chạm nhiều hơn thì thắng.', tags: ['amthuc'], votingType: 'unlimited', chartType: 'head_to_head',
+    options: pics([['Trà sữa', 'tra-sua'], ['Chè', 'che']]) },
+  { title: 'Mai vàng hay Hoa đào?', caption: 'Sắc hoa nào mới là Tết?', tags: ['tet'], votingType: 'single', chartType: 'head_to_head',
+    options: pics([['Mai vàng', 'mai'], ['Hoa đào', 'dao']]) },
 ];
 const TET = [
   { title: 'Món nào không thể thiếu trong mâm cơm Tết?', tags: ['tet', 'amthuc'], votingType: 'single', chartType: 'bar', options: pics([['Bánh chưng', 'banh-chung'], ['Thịt kho trứng', 'thit-kho'], ['Nem rán', 'nem-ran'], ['Dưa hành', 'dua-hanh']]) },
@@ -65,6 +69,15 @@ const TET = [
 ];
 const CATS = pics([['Hạn nộp 5 giờ', 'meo-deadline'], ['Hết cơm', 'meo-het-com'], ['Kế hoạch cuối tuần', 'meo-cuoi-tuan'], ['Đi ngang tủ lạnh', 'meo-rinh'], ['Căn nhà 500 nghìn', 'meo-hop'], ['Trời 25 độ', 'meo-chan'], ['Đọc báo sáng', 'meo-bao'], ['Cái cốc tự rơi', 'meo-coc']])
   .map((c) => ({ name: c.label, imageUrl: c.imageUrl }));
+
+const contestants = (rows: [string, string][]) => pics(rows).map((c) => ({ name: c.label, imageUrl: c.imageUrl }));
+export const DEMO_TOURNAMENTS = [
+  { title: DEMO_TOURNAMENT, caption: '8 meme, đấu loại từng cặp. Mỗi vòng mở 2 ngày, nhiều phiếu hơn thì đi tiếp.', tags: ['meme', 'meo'], contestants: CATS },
+  { title: 'Món Việt vô địch', caption: '8 món, chỉ một món đứng trên bục. Mỗi vòng mở 2 ngày.', tags: ['amthuc'],
+    contestants: contestants([['Phở', 'pho'], ['Bún chả', 'bun-cha'], ['Cơm tấm', 'com-tam'], ['Bánh mì', 'banh-mi'], ['Bún bò', 'bun-bo'], ['Hủ tiếu', 'hu-tieu'], ['Bánh cuốn', 'banh-cuon'], ['Xôi', 'xoi']]) },
+  { title: 'Đấu trường video: hình động chờ tải', caption: 'Đấu thủ là video. Mỗi trận chiếu hai video cùng lúc.', tags: ['video'],
+    contestants: contestants([['Ba chấm nhảy', 'vong-cham.mp4'], ['Vòng xoay', 'vong-xoay.mp4'], ['Sóng cột', 'vong-song.mp4'], ['Hành tinh', 'vong-quy-dao.mp4']]) },
+];
 
 export async function ensureDemo(authorId: string, have: Set<string>): Promise<number> {
   let created = 0;
@@ -85,20 +98,19 @@ export async function ensureDemo(authorId: string, have: Set<string>): Promise<n
   for (const r of RANKIES) await make(r);
   if (!have.has(PATH.title)) { await createPath(authorId, createPathSchema.parse(PATH)); created++; }
 
-  const [t] = await db.select({ id: tournaments.id }).from(tournaments).where(and(eq(tournaments.authorId, authorId), eq(tournaments.title, DEMO_TOURNAMENT)));
-  if (!t) {
-    await createTournament(authorId, createTournamentSchema.parse({
-      title: DEMO_TOURNAMENT, caption: '8 meme, đấu loại từng cặp. Mỗi vòng mở 2 ngày, nhiều phiếu hơn thì đi tiếp.', tags: ['meme', 'meo'], allowGuestPresent: true, contestants: CATS,
-    }));
+  for (const d of DEMO_TOURNAMENTS) {
+    const [t] = await db.select({ id: tournaments.id }).from(tournaments).where(and(eq(tournaments.authorId, authorId), eq(tournaments.title, d.title)));
+    if (t) continue;
+    await createTournament(authorId, createTournamentSchema.parse({ allowGuestPresent: true, ...d }));
     created++;
   }
-  await advanceDemoTournament(authorId);
+  for (const d of DEMO_TOURNAMENTS) await advanceDemoTournament(authorId, d.title);
   return created;
 }
 
 /** Giải mẫu không có người trông: mở vòng kế tiếp khi vòng trước xong; trận hoà thì mở thêm giờ. Người thắng luôn do phiếu thật. */
-export async function advanceDemoTournament(authorId: string): Promise<void> {
-  const [row] = await db.select({ id: tournaments.id }).from(tournaments).where(and(eq(tournaments.authorId, authorId), eq(tournaments.title, DEMO_TOURNAMENT)));
+export async function advanceDemoTournament(authorId: string, title = DEMO_TOURNAMENT): Promise<void> {
+  const [row] = await db.select({ id: tournaments.id }).from(tournaments).where(and(eq(tournaments.authorId, authorId), eq(tournaments.title, title)));
   if (!row) return;
   const t = await getTournament(row.id);
   if (!t || t.championRef) return;
