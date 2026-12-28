@@ -2,9 +2,10 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import { and, eq, inArray } from 'drizzle-orm';
 import { pool, db } from '../src/db';
-import { deckOptions, deckQuestions, passwordResets, pathEndings, pathQuestions, posts, rankieOptions, series, seriesPosts, users } from '../src/db/schema';
+import { deckOptions, deckQuestions, passwordResets, pathEndings, pathQuestions, posts, rankieOptions, series, seriesPosts, tournaments, users } from '../src/db/schema';
 import { buildApp, registerUser, bearer } from './helpers';
 import { ensureClassics, LEGACY_CLASSICS_SERIES, RETIRED_MATCHUPS } from '../src/modules/classics/classics';
+import { advanceDemoTournament, DEMO_SERIES, DEMO_TOURNAMENT } from '../src/modules/classics/demo';
 import { getDailyQuestion } from '../src/modules/feed/feed.service';
 import { outbox } from '../src/lib/mailer';
 
@@ -31,7 +32,7 @@ describe('nội dung kinh điển của @rankev', () => {
     expect(retired.every((r) => r.deletedAt !== null)).toBe(true);
     const linked = await db.select().from(seriesPosts).where(inArray(seriesPosts.postId, duels.map((d) => d.id)));
     expect(linked.length).toBe(0);
-    expect(mine.filter((p) => p.type === 'path').length).toBe(2);
+    expect(mine.filter((p) => p.type === 'path').length).toBe(3);
     expect(mine.filter((p) => p.deckMode === 'exam').length).toBe(2);
     expect(mine.filter((p) => p.deckMode === 'survey').length).toBe(2);
 
@@ -47,6 +48,36 @@ describe('nội dung kinh điển của @rankev', () => {
     // không ai đăng ký được handle "rankev"
     const reg = await app.inject({ method: 'POST', url: '/auth/register', payload: { email: `x${Date.now()}@t.local`, password: 'supersecret', handle: 'Rankev', name: 'Giả mạo' } });
     expect(reg.statusCode).toBe(409);
+  });
+
+  it('bài giới thiệu: bộ Tết 3 phần, giải meme mở sẵn vòng 1; vòng xong thì tự mở vòng sau, hoà thì thêm giờ', async () => {
+    await ensureClassics();
+    const [official] = await db.select().from(users).where(eq(users.handle, 'rankev'));
+    const [ser] = await db.select().from(series).where(and(eq(series.name, DEMO_SERIES), eq(series.authorId, official.id)));
+    expect((await db.select().from(seriesPosts).where(eq(seriesPosts.seriesId, ser.id))).length).toBe(3);
+    await db.delete(tournaments).where(and(eq(tournaments.authorId, official.id), eq(tournaments.title, DEMO_TOURNAMENT)));
+    await ensureClassics();
+    const [t] = await db.select().from(tournaments).where(and(eq(tournaments.authorId, official.id), eq(tournaments.title, DEMO_TOURNAMENT)));
+    const read = async () => (await app.inject({ method: 'GET', url: `/tournaments/${t.id}` })).json();
+    let d = await read();
+    const r0 = () => d.matches.filter((m: { round: number }) => m.round === 0);
+    expect(r0()).toHaveLength(4);
+    expect(r0().every((m: { opensAt: string | null; votes: { a: number; b: number } }) => m.opensAt && m.votes.a + m.votes.b === 0)).toBe(true);
+    // 3 trận có người thắng, 1 trận hoà
+    const u = await registerUser(app);
+    const past = new Date(Date.now() - 1000);
+    for (const [i, m] of r0().entries()) {
+      if (i < 3) {
+        const rk = (await app.inject({ method: 'GET', url: `/posts/${m.rankiePostId}`, headers: bearer(u.accessToken) })).json();
+        expect((await app.inject({ method: 'POST', url: `/rankies/${m.rankiePostId}/vote`, headers: bearer(u.accessToken), payload: { optionIds: [rk.options[1].id] } })).statusCode).toBe(200);
+      }
+      await db.update(posts).set({ closesAt: past }).where(eq(posts.id, m.rankiePostId));
+    }
+    await advanceDemoTournament(official.id);
+    d = await read();
+    expect(r0().filter((m: { winnerRef: unknown }) => m.winnerRef)).toHaveLength(3);
+    const tie = r0().find((m: { winnerRef: unknown }) => !m.winnerRef);
+    expect(new Date(tie.closesAt).getTime()).toBeGreaterThan(Date.now());
   });
 
   it('gắn OFFICIAL_EMAIL → quên mật khẩu → đăng nhập được vào @rankev để tự đăng bài', async () => {

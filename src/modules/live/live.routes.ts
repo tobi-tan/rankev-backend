@@ -4,7 +4,7 @@ import { parse } from '../../lib/validate';
 import { authenticate, requireUserId } from '../../plugins/auth';
 import * as svc from './live.service';
 
-const createSchema = z.object({ postId: z.string().uuid(), name: z.string().max(120).optional(), durationMinutes: z.number().min(0).max(1440).nullable().optional() });
+const createSchema = z.object({ postId: z.string().uuid(), name: z.string().max(120).optional(), durationMinutes: z.number().min(0).max(1440).nullable().optional(), mode: z.enum(['present', 'group']).optional() });
 const renameSchema = z.object({ name: z.string().max(120) });
 // Cả lớp/hội trường dùng chung một Wi-Fi = chung một IP → các lượt của người tham gia cần hạn mức riêng, rộng hơn.
 const shared = { config: { rateLimit: { max: 3000, timeWindow: '1 minute' } } };
@@ -18,7 +18,7 @@ export default async function liveRoutes(app: FastifyInstance): Promise<void> {
   // Presenter mở phiên trực tiếp (chỉ tác giả).
   app.post('/live-sessions', { preHandler: authenticate }, async (req, reply) => {
     const body = parse(createSchema, req.body);
-    const res = await svc.createLiveSession(requireUserId(req), body.postId, body.name, body.durationMinutes);
+    const res = await svc.createLiveSession(requireUserId(req), body.postId, body.name, body.durationMinutes, body.mode);
     return reply.code(201).send(res);
   });
 

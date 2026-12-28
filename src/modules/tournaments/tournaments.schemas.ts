@@ -59,3 +59,5 @@ export const setContestantDescSchema = z.object({
   name: z.string().min(1).max(80),
   desc: z.string().max(500).nullable().optional(),
 });
+
+export const openRoundSchema = z.object({ hours: z.number().min(1 / 60).max(8760) });

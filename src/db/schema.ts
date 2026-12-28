@@ -610,6 +610,7 @@ export const presentationSessions = pgTable(
     avgScore: numeric('avg_score', { precision: 6, scale: 2 }),
     totalVotes: integer('total_votes'),
     code: text('code'),
+    mode: text('mode', { enum: ['present', 'group'] }).notNull().default('present'), // group = nhóm bình chọn riêng
   },
   (t) => ({
     hostIdx: index('presentation_sessions_host_idx').on(t.hostId, t.startedAt),

@@ -92,3 +92,24 @@ describe('trình chiếu trực tiếp Rankie / Path (người quét mã không 
     expect((await call('POST', `/live-sessions/${s.id}/join`, {})).status).toBe(400);
   });
 });
+
+describe('nhóm bình chọn riêng', () => {
+  it('chọn xong thấy ngay kết quả và ai chọn gì; chưa chọn thì chưa lộ; không cộng vào phiếu công khai', async () => {
+    const rankie = await createRankie(app, host.accessToken);
+    const [a, b] = rankie.options;
+    const s = await open(rankie.id, { name: 'Nhà mình', mode: 'group' });
+    const seen = (await call('GET', `/live-sessions/code/${s.code}`)).body;
+    expect(seen).toMatchObject({ mode: 'group', phase: 'live', name: 'Nhà mình' });
+    expect(new Date(seen.endsAt).getTime()).toBeGreaterThan(Date.now() + 29 * 86400e3);
+    const join = async (name: string) => (await call('POST', `/live-sessions/${s.id}/join`, { name })).body.participantId;
+    const me = await join('Lan'); const you = await join('Minh');
+    const result = async (pid: string) => (await call('GET', `/live-sessions/${s.id}/participants/${pid}/result`)).body;
+    await call('POST', `/live-sessions/${s.id}/participants/${me}/answers`, { answers: { vote: [a.id] } });
+    expect((await result(you)).revealed).toBe(false);
+    expect(await result(me)).toMatchObject({ revealed: true, tally: { [a.id]: 1 }, people: [{ name: 'Lan', vote: [a.id] }] });
+    await call('POST', `/live-sessions/${s.id}/participants/${you}/answers`, { answers: { vote: [b.id] } });
+    expect((await result(me)).people).toHaveLength(2);
+    const pub = (await call('GET', `/rankies/${rankie.id}/results`)).body;
+    expect(JSON.stringify(pub)).not.toContain('"votes":1');
+  });
+});

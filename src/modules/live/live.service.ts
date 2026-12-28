@@ -8,6 +8,7 @@ import {
   deckOptions,
   pathEndings,
   rankieOptions,
+  users,
 } from '../../db/schema';
 import { badRequest, forbidden, notFound } from '../../lib/errors';
 import { getDeckById } from '../decks/decks.service';
@@ -103,6 +104,7 @@ export async function createLiveSession(
   postId: string,
   name?: string,
   durationMinutes?: number | null,
+  mode: 'present' | 'group' = 'present',
 ) {
   await assertPostAccess(postId, hostId);
   const [post] = await db
@@ -114,17 +116,18 @@ export async function createLiveSession(
   if (post.authorId !== hostId && !post.allowGuestPresent)
     throw forbidden('Chủ bài chưa cho phép người khác trình chiếu bài này');
   if (!['deck', 'rankie', 'path'].includes(post.type)) throw badRequest('Loại bài này chưa trình chiếu trực tiếp được');
+  if (mode === 'group' && post.type !== 'rankie') throw badRequest('Nhóm riêng chỉ dùng cho bài bình chọn');
   // Survey/Exam có phòng chờ (liveAt null). Rankie/Path: quét mã là tham gia ngay, mở phiên = bắt đầu luôn.
   const now = new Date();
   const instant = post.type !== 'deck';
   // Rankie/Path không đặt giờ vẫn tự đóng sau 12 tiếng, phòng khi chủ phiên tắt trình duyệt mà quên kết thúc.
-  const minutes = durationMinutes && durationMinutes > 0 ? durationMinutes : 12 * 60;
+  const minutes = durationMinutes && durationMinutes > 0 ? durationMinutes : mode === 'group' ? 30 * 24 * 60 : 12 * 60;
   const endsAt = instant ? new Date(now.getTime() + minutes * 60000) : null;
   const [row] = await db
     .insert(presentationSessions)
-    .values({ postId, hostId, name: name ?? null, code: await freeCode(), liveAt: instant ? now : null, endsAt })
+    .values({ postId, hostId, name: name ?? null, code: await freeCode(), liveAt: instant ? now : null, endsAt, mode })
     .returning();
-  return { id: row.id, code: row.code, postId };
+  return { id: row.id, code: row.code, postId, mode: row.mode };
 }
 
 /**
@@ -159,7 +162,10 @@ export async function getSessionByCode(code: string) {
   if (!s) throw notFound('Không tìm thấy phiên với mã này');
   await finalizeIfExpired(s);
   const [fresh] = await db.select().from(presentationSessions).where(eq(presentationSessions.id, s.id));
-  const [kind] = await db.select({ type: posts.type }).from(posts).where(eq(posts.id, fresh.postId));
+  const [[kind], [host]] = await Promise.all([
+    db.select({ type: posts.type }).from(posts).where(eq(posts.id, fresh.postId)),
+    db.select({ name: users.name }).from(users).where(eq(users.id, fresh.hostId)),
+  ]);
   // Xem như khách (không viewerId): serializer của deck đã ẩn `correct`.
   const post =
     kind?.type === 'rankie'
@@ -171,6 +177,8 @@ export async function getSessionByCode(code: string) {
     sessionId: fresh.id,
     code: fresh.code,
     name: fresh.name,
+    mode: fresh.mode,
+    hostName: host?.name ?? null,
     phase: phaseOf(fresh),
     endsAt: fresh.endsAt ? fresh.endsAt.toISOString() : null,
     post,
@@ -235,8 +243,8 @@ export async function submitLiveAnswers(
         .where(eq(rankieOptions.rankieId, s.postId));
       const ids = [...new Set(normalizeAnswer(answers.vote))];
       if (ids.some((id) => !valid.some((v) => v.id === id))) throw badRequest('Lựa chọn không thuộc bài này');
-      // Kiểu "Top 5": trong phiên mỗi người chỉ chọn hạng 1 của mình cho nhanh.
-      validateSelection(post.votingType === 'ranking' ? 'single' : post.votingType, ids, valid.length);
+      // Kiểu "Top 5": trước màn chiếu mỗi người chỉ chọn hạng 1 cho nhanh; trong nhóm riêng thì xếp đủ hạng.
+      validateSelection(post.votingType === 'ranking' && s.mode !== 'group' ? 'single' : post.votingType, ids, valid.length);
       clean = { vote: ids }; // đổi ý được tới khi phiên kết thúc
     } else {
       if (p.submittedAt) return { submitted: true }; // chơi lại không đổi kết quả đã tính cho buổi
@@ -326,6 +334,18 @@ export async function getParticipantResult(sessionId: string, participantId: str
     endsAt: fresh.endsAt ? fresh.endsAt.toISOString() : null,
     submitted: Boolean(p.submittedAt),
   };
+  if (fresh.mode === 'group') {
+    // Nhóm riêng: chọn xong là thấy kết quả và ai chọn gì; chưa chọn thì chưa lộ (trừ khi nhóm đã đóng).
+    if (!p.submittedAt && phase !== 'ended') return { ...base, revealed: false };
+    const all = await computeLiveResults(sessionId);
+    return {
+      ...base,
+      revealed: true,
+      answers: p.answers,
+      tally: all.tally,
+      people: all.participants.filter((x) => x.submitted).map((x) => ({ id: x.id, name: x.name, vote: normalizeAnswer((x.answers as { vote?: unknown } | null)?.vote) })),
+    };
+  }
   if (phase !== 'ended') return { ...base, revealed: false };
 
   const [post] = await db.select({ type: posts.type }).from(posts).where(eq(posts.id, fresh.postId));
@@ -400,12 +420,17 @@ export async function computeLiveResults(sessionId: string) {
     : null;
   // Rankie/Path: đếm theo lựa chọn (id) hoặc tên kết quả. Survey/Exam: để trống.
   const tally: Record<string, number> = {};
+  const ranked = s.mode === 'group' && (await db.select({ v: posts.votingType }).from(posts).where(eq(posts.id, s.postId)))[0]?.v === 'ranking';
   for (const p of submitted) {
     const a = p.answers as { vote?: unknown; ending?: unknown } | null;
-    for (const key of [...normalizeAnswer(a?.vote), ...normalizeAnswer(a?.ending)]) tally[key] = (tally[key] ?? 0) + 1;
+    const vote = normalizeAnswer(a?.vote);
+    // Nhóm riêng của bài "Top 5": hạng 1 được nhiều điểm nhất, như bảng công khai.
+    vote.forEach((key, i) => { tally[key] = (tally[key] ?? 0) + (ranked ? vote.length - i : 1); });
+    for (const key of normalizeAnswer(a?.ending)) tally[key] = (tally[key] ?? 0) + 1;
   }
   return {
     postId: s.postId,
+    mode: s.mode,
     tally,
     code: s.code,
     name: s.name,

@@ -1,4 +1,4 @@
-import { and, asc, count, desc, eq, inArray, isNull, max, sql } from 'drizzle-orm';
+import { and, asc, count, desc, eq, inArray, isNull, max, sql, isNotNull } from 'drizzle-orm';
 import { feedExclusions } from '../moderation/moderation.service';
 import { countShares, countSharesOne } from '../messaging/shares';
 import { db } from '../../db';
@@ -497,6 +497,24 @@ export async function setMatchSchedule(
     await db.update(tournamentMatches).set({ opensAt: sched.opensAt }).where(eq(tournamentMatches.id, m.id));
     await db.update(posts).set({ opensAt: sched.opensAt }).where(eq(posts.id, m.rankiePostId));
   }
+  return getTournament(id, viewerId);
+}
+
+// Mở cùng lúc mọi trận chưa lên sóng của một vòng (khỏi phải chạm từng trận).
+export async function openRound(id: string, viewerId: string, round: number, hours: number) {
+  const [t] = await db.select({ authorId: tournaments.authorId }).from(tournaments).where(eq(tournaments.id, id));
+  if (!t) throw notFound('Tournament not found');
+  if (t.authorId !== viewerId) throw forbidden('Chỉ chủ giải mới mở vòng được');
+  const now = new Date();
+  await db.transaction(async (tx) => {
+    const opened = await tx
+      .update(tournamentMatches)
+      .set({ opensAt: now })
+      .where(and(eq(tournamentMatches.tournamentId, id), eq(tournamentMatches.round, round), isNotNull(tournamentMatches.rankiePostId), isNull(tournamentMatches.winnerRef), isNull(tournamentMatches.opensAt)))
+      .returning({ postId: tournamentMatches.rankiePostId });
+    if (!opened.length) throw badRequest('Vòng này không còn trận nào chờ mở');
+    await tx.update(posts).set({ opensAt: now, closesAt: new Date(now.getTime() + hours * 3600e3), live: true }).where(inArray(posts.id, opened.map((x) => x.postId as string)));
+  });
   return getTournament(id, viewerId);
 }
 

@@ -202,4 +202,17 @@ describe('tournaments', () => {
     expect(post.allowGuestPresent).toBe(true);
     expect(post.closesAt).toBeTruthy();
   });
+
+  it('mở cả vòng một lần: mọi trận lên sóng cùng hạn; chỉ chủ giải; không mở lại lần hai', async () => {
+    const owner = await registerUser(app); const other = await registerUser(app);
+    const t = (await app.inject({ method: 'POST', url: '/tournaments', headers: bearer(owner.accessToken), payload: { title: 'Mở vòng', contestants: ['A', 'B', 'C', 'D'].map((name) => ({ name })) } })).json();
+    const go = (token: string) => app.inject({ method: 'POST', url: `/tournaments/${t.id}/rounds/0/open`, headers: bearer(token), payload: { hours: 24 } });
+    expect((await go(other.accessToken)).statusCode).toBe(403);
+    const res = await go(owner.accessToken);
+    expect(res.statusCode).toBe(200);
+    const r0 = res.json().matches.filter((m: any) => m.round === 0);
+    expect(r0).toHaveLength(2);
+    for (const m of r0) { expect(new Date(m.opensAt).getTime()).toBeLessThanOrEqual(Date.now()); expect(new Date(m.closesAt).getTime()).toBeGreaterThan(Date.now() + 23 * 3600e3); }
+    expect((await go(owner.accessToken)).statusCode).toBe(400);
+  });
 });

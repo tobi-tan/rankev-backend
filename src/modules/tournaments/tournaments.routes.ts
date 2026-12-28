@@ -1,7 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { parse } from '../../lib/validate';
 import { authenticate, optionalAuth, requireUserId } from '../../plugins/auth';
-import { createTournamentSchema, customizeMatchSchema, setContestantDescSchema, setMatchResultSchema, setMatchScheduleSchema } from './tournaments.schemas';
+import { createTournamentSchema, customizeMatchSchema, setContestantDescSchema, setMatchResultSchema, setMatchScheduleSchema, openRoundSchema } from './tournaments.schemas';
 import { notifyNewPost } from '../notifications/notifications.service';
 import * as tournaments from './tournaments.service';
 import { createCommentSchema, listCommentsQuerySchema } from '../comments/comments.schemas';
@@ -67,6 +67,12 @@ export default async function tournamentsRoutes(app: FastifyInstance): Promise<v
   app.post<{ Params: { id: string } }>('/:id/contestant-desc', { preHandler: authenticate }, async (req) => {
     const body = parse(setContestantDescSchema, req.body);
     return tournaments.setContestantDesc(req.params.id, requireUserId(req), body.name, body.desc ?? null);
+  });
+
+  // POST /tournaments/:id/rounds/:round/open — mở cùng lúc các trận còn chờ của một vòng
+  app.post<{ Params: { id: string; round: string } }>('/:id/rounds/:round/open', { preHandler: authenticate }, async (req) => {
+    const body = parse(openRoundSchema, req.body);
+    return tournaments.openRound(req.params.id, requireUserId(req), Number(req.params.round), body.hours);
   });
 
   // POST /tournaments/:id/advance — chốt vòng hiện tại (chủ giải)

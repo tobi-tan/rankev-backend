@@ -2,6 +2,7 @@ import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { db } from '../../db';
 import { deckQuestions, pathAnswers, pathEndings, pathQuestions, posts, rankieOptions, series, users } from '../../db/schema';
 import { CLASSIC_IMAGES } from './classics-images';
+import { ensureDemo } from './demo';
 import { SHOWCASE_EXAM, SHOWCASE_PATH, SHOWCASE_SURVEY } from './showcase';
 import { createRankie } from '../posts/posts.service';
 import { createRankieSchema } from '../posts/posts.schemas';
@@ -235,6 +236,7 @@ export async function ensureClassics(log: (m: string) => void = () => {}): Promi
     if (ex) await db.update(deckQuestions).set({ points: '0.25' }).where(and(eq(deckQuestions.postId, ex.id), sql`${deckQuestions.points} <> 0.25`));
   }
   if (!have.has(SHOWCASE_SURVEY.title)) { await createDeck(authorId, createDeckSchema.parse(SHOWCASE_SURVEY)); created++; }
+  created += await ensureDemo(authorId, have);
   if (created) log(`[classics] đã tạo ${created} bài kinh điển của @${OFFICIAL.handle}`);
   return created;
 }
