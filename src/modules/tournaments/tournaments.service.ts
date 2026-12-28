@@ -768,6 +768,9 @@ export async function listTournamentFeed(limit = 30, viewerId?: string, onlyIds?
         tid: tournamentMatches.tournamentId,
         round: tournamentMatches.round,
         postId: tournamentMatches.rankiePostId,
+        pos: tournamentMatches.position,
+        a: tournamentMatches.aRef,
+        b: tournamentMatches.bRef,
         votes: sql<number>`COALESCE((SELECT SUM(ro.votes) FROM rankie_options ro WHERE ro.rankie_id = ${tournamentMatches.rankiePostId}), 0)`.mapWith(Number),
       })
       .from(tournamentMatches)
@@ -786,6 +789,14 @@ export async function listTournamentFeed(limit = 30, viewerId?: string, onlyIds?
     agg.set(m.tid, a);
   }
   const ccBy = new Map(ccRows.map((r) => [r.tid as string, Number(r.c)]));
+  // Ảnh hai đấu thủ đầu của vòng đang đấu, để thẻ giải nào cũng có hình.
+  const facesOf = (tid: string, round: number) =>
+    matchRows
+      .filter((m) => m.tid === tid && m.round === round)
+      .sort((x, y) => x.pos - y.pos)
+      .flatMap((m) => [m.a, m.b].map((ref) => (ref as { imageUrl?: string } | null)?.imageUrl))
+      .filter((u): u is string => !!u && !/\.(mp4|mov|webm|m4v)(\?|$)/i.test(u) && !/\/video\/upload\//.test(u))
+      .slice(0, 2);
 
   return tRows.map((r) => {
     const a = agg.get(r.t.id) ?? { rounds: 0, matchCount: 0, votes: 0 };
@@ -802,6 +813,7 @@ export async function listTournamentFeed(limit = 30, viewerId?: string, onlyIds?
       championRef: r.t.championRef,
       rounds: a.rounds,
       matchCount: a.matchCount,
+      faces: facesOf(r.t.id, r.t.currentRound),
       totalVotes: a.votes,
       commentCount: ccBy.get(r.t.id) ?? 0,
       shareCount: sharesBy.get(r.t.id) ?? 0,
