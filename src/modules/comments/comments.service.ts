@@ -106,15 +106,13 @@ export async function createComment(
   postId: string,
   input: CreateCommentInput,
 ): Promise<CommentView> {
-  await assertPost(postId);
-
-  if (input.parentId) {
-    const [parent] = await db
-      .select({ id: comments.id, postId: comments.postId })
-      .from(comments)
-      .where(eq(comments.id, input.parentId));
-    if (!parent || parent.postId !== postId) throw badRequest('Invalid parent comment');
-  }
+  // Hỏi song song: mỗi vòng tới Postgres tốn khoảng 0,17 giây.
+  const [, parents, [author]] = await Promise.all([
+    assertPost(postId),
+    input.parentId ? db.select({ postId: comments.postId }).from(comments).where(eq(comments.id, input.parentId)) : null,
+    db.select().from(users).where(eq(users.id, userId)),
+  ]);
+  if (parents && parents[0]?.postId !== postId) throw badRequest('Invalid parent comment');
 
   const [row] = await db
     .insert(comments)
@@ -129,7 +127,6 @@ export async function createComment(
     })
     .returning();
 
-  const [author] = await db.select().from(users).where(eq(users.id, userId));
   await createMentionNotifications({ actorId: userId, text: row.text, postId, commentId: row.id }).catch(() => {});
   return toCommentView(row, author ? toPublicUser(author) : null, 0, 0);
 }
@@ -185,16 +182,16 @@ export async function createTournamentComment(
   tournamentId: string,
   input: CreateCommentInput,
 ): Promise<CommentView> {
-  await assertTournament(tournamentId);
-  if (input.parentId) {
-    const [parent] = await db.select({ id: comments.id, tournamentId: comments.tournamentId }).from(comments).where(eq(comments.id, input.parentId));
-    if (!parent || parent.tournamentId !== tournamentId) throw badRequest('Invalid parent comment');
-  }
+  const [, parents, [author]] = await Promise.all([
+    assertTournament(tournamentId),
+    input.parentId ? db.select({ tournamentId: comments.tournamentId }).from(comments).where(eq(comments.id, input.parentId)) : null,
+    db.select().from(users).where(eq(users.id, userId)),
+  ]);
+  if (parents && parents[0]?.tournamentId !== tournamentId) throw badRequest('Invalid parent comment');
   const [row] = await db
     .insert(comments)
     .values({ tournamentId, userId, parentId: input.parentId, text: input.text?.trim() || null, imageUrl: input.imageUrl, emoji: input.emoji, supports: input.supports })
     .returning();
-  const [author] = await db.select().from(users).where(eq(users.id, userId));
   await createMentionNotifications({ actorId: userId, text: row.text, tournamentId, commentId: row.id }).catch(() => {});
   return toCommentView(row, author ? toPublicUser(author) : null, 0, 0);
 }
