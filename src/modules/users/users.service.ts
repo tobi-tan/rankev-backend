@@ -220,7 +220,8 @@ export async function getHistory(userId: string): Promise<HistoryItem[]> {
 export async function deleteAccount(userId: string): Promise<void> {
   await db.transaction(async (tx) => {
     const mine = sql`
-      SELECT o.id AS option_id, v.rankie_id, p.voting_type
+      SELECT o.id AS option_id, v.rankie_id, p.voting_type,
+             CASE WHEN p.voting_type = 'ranking' THEN cardinality(v.option_ids) - array_position(v.option_ids, o.id::text) + 1 ELSE 1 END AS pt
       FROM votes v
       JOIN posts p ON p.id = v.rankie_id
       JOIN rankie_options o ON o.rankie_id = v.rankie_id AND o.id::text = ANY (v.option_ids)
@@ -228,10 +229,10 @@ export async function deleteAccount(userId: string): Promise<void> {
     // nhật ký ẩn danh cho "Dòng thời gian cạnh tranh" khớp với số phiếu sau khi trừ
     await tx.execute(sql`
       INSERT INTO vote_events (rankie_id, option_id, delta)
-      SELECT m.rankie_id, m.option_id, -1 FROM (${mine}) m WHERE m.voting_type <> 'unlimited'`);
+      SELECT m.rankie_id, m.option_id, -m.pt FROM (${mine}) m WHERE m.voting_type <> 'unlimited'`);
     await tx.execute(sql`
       UPDATE rankie_options o SET
-        votes = CASE WHEN m.voting_type = 'unlimited' THEN o.votes ELSE GREATEST(o.votes - 1, 0) END,
+        votes = CASE WHEN m.voting_type = 'unlimited' THEN o.votes ELSE GREATEST(o.votes - m.pt, 0) END,
         voters = GREATEST(o.voters - 1, 0)
       FROM (${mine}) m
       WHERE o.id = m.option_id`);

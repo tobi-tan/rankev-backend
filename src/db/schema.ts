@@ -98,7 +98,7 @@ export const posts = pgTable(
     allowGuestPresent: boolean('allow_guest_present').notNull().default(false),
     seriesId: uuid('series_id'),
     votingType: text('voting_type', {
-      enum: ['single', 'multiple', 'rating', 'unlimited'],
+      enum: ['single', 'multiple', 'rating', 'unlimited', 'ranking'],
     }),
     chartType: text('chart_type', { enum: ['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium'] }),
     revealMode: text('reveal_mode', {

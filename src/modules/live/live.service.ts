@@ -235,7 +235,8 @@ export async function submitLiveAnswers(
         .where(eq(rankieOptions.rankieId, s.postId));
       const ids = [...new Set(normalizeAnswer(answers.vote))];
       if (ids.some((id) => !valid.some((v) => v.id === id))) throw badRequest('Lựa chọn không thuộc bài này');
-      validateSelection(post.votingType, ids, valid.length);
+      // Kiểu "Top 5": trong phiên mỗi người chỉ chọn hạng 1 của mình cho nhanh.
+      validateSelection(post.votingType === 'ranking' ? 'single' : post.votingType, ids, valid.length);
       clean = { vote: ids }; // đổi ý được tới khi phiên kết thúc
     } else {
       if (p.submittedAt) return { submitted: true }; // chơi lại không đổi kết quả đã tính cho buổi

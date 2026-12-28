@@ -1,9 +1,10 @@
 import type { FastifyInstance } from 'fastify';
 import { parse } from '../../lib/validate';
-import { authenticate, requireUserId } from '../../plugins/auth';
+import { authenticate, optionalAuth, requireUserId } from '../../plugins/auth';
 import { broadcastVoteUpdate } from '../../realtime/hub';
 import { voteSchema } from './rankies.schemas';
 import * as rankiesService from './rankies.service';
+import { getInsights } from './insights';
 
 export default async function rankiesRoutes(app: FastifyInstance): Promise<void> {
   // POST /rankies/:id/vote — cast/replace this user's vote
@@ -50,6 +51,11 @@ export default async function rankiesRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string } }>('/:id/results', async (req) => {
     return rankiesService.getResults(req.params.id);
   });
+
+  // GET /rankies/:id/insights — cuộc đua 7 ngày, mỗi nhóm chọn ai, phân bố thứ hạng (chỉ số liệu gộp)
+  app.get<{ Params: { id: string } }>('/:id/insights', { preHandler: optionalAuth }, async (req) =>
+    getInsights(req.params.id, req.user?.id),
+  );
 
   // GET /rankies/:id/timeline — "Dòng thời gian cạnh tranh" (số liệu thật, mới nhất trước)
   app.get<{ Params: { id: string }; Querystring: { limit?: string } }>('/:id/timeline', async (req) => {

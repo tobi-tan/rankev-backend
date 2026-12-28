@@ -39,6 +39,11 @@ export function validateSelection(
       if (n < 1) throw badRequest('Select at least one option');
       if (n > optionCount) throw badRequest('Too many options selected');
       break;
+    case 'ranking': {
+      const k = Math.min(5, optionCount);
+      if (n !== k) throw badRequest(`Hãy xếp đủ ${k} hạng`);
+      break;
+    }
     default:
       // voting_type null shouldn't happen for a rankie, but be safe.
       if (n !== 1) throw badRequest('This poll accepts exactly one option');

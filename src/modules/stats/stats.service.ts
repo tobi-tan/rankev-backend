@@ -36,18 +36,18 @@ export async function getShowcase(): Promise<ShowcaseStats> {
     db.execute(sql`SELECT
       (SELECT count(*) FROM users) AS users,
       (SELECT count(*) FROM posts p WHERE ${LIVE}) AS posts,
-      (SELECT coalesce(sum(o.votes), 0) FROM rankie_options o JOIN posts p ON p.id = o.rankie_id WHERE ${LIVE}) AS votes,
+      (SELECT coalesce(sum(CASE WHEN p.voting_type = 'ranking' THEN o.voters ELSE o.votes END), 0) FROM rankie_options o JOIN posts p ON p.id = o.rankie_id WHERE ${LIVE}) AS votes,
       (SELECT count(*) FROM participations pa JOIN posts p ON p.id = pa.post_id WHERE ${LIVE}) AS plays,
       (SELECT count(*) FROM comments c WHERE c.deleted_at IS NULL) AS comments`),
     db.execute(sql`SELECT CASE WHEN p.type = 'deck' THEN coalesce(p.deck_mode, 'survey') ELSE p.type END AS k, count(*) AS n
       FROM posts p WHERE ${LIVE} GROUP BY 1`),
     // 3 trận đối đầu nhiều phiếu nhất (đủ 2 lựa chọn, KHÔNG phải trận con trong giải; bằng phiếu → có ảnh trước)
-    db.execute(sql`SELECT p.id, p.title, sum(o.votes) AS total
+    db.execute(sql`SELECT p.id, p.title, sum(CASE WHEN p.voting_type = 'ranking' THEN o.voters ELSE o.votes END) AS total
       FROM posts p JOIN rankie_options o ON o.rankie_id = p.id
       WHERE ${LIVE} AND p.type = 'rankie' AND p.chart_type = 'head_to_head'
         AND NOT EXISTS (SELECT 1 FROM tournament_matches tm WHERE tm.rankie_post_id = p.id)
       GROUP BY p.id, p.title HAVING count(o.id) = 2
-      ORDER BY sum(o.votes) DESC, count(o.image_url) FILTER (WHERE o.image_url NOT LIKE '%twemoji%') DESC, max(p.created_at) DESC LIMIT 3`),
+      ORDER BY sum(CASE WHEN p.voting_type = 'ranking' THEN o.voters ELSE o.votes END) DESC, count(o.image_url) FILTER (WHERE o.image_url NOT LIKE '%twemoji%') DESC, max(p.created_at) DESC LIMIT 3`),
     // bài được tham gia nhiều nhất (phiếu rankie + lượt chơi path/deck)
     db.execute(sql`SELECT p.id, p.type, p.deck_mode, p.title, p.media,
         (SELECT count(*) FROM votes v WHERE v.rankie_id = p.id) + (SELECT count(*) FROM participations pa WHERE pa.post_id = p.id) AS n,

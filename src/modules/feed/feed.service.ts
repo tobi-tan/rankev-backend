@@ -60,7 +60,7 @@ export interface FeedSummary {
   closesAt: string | null;
   closed: boolean;
   live: boolean;
-  votingType: 'single' | 'multiple' | 'rating' | 'unlimited' | null;
+  votingType: 'single' | 'multiple' | 'rating' | 'unlimited' | 'ranking' | null;
   /** skin biểu đồ người tạo đã chọn (rankie) — feed/chi tiết hiển thị đúng kiểu này. */
   chartType: string | null;
   /** số câu hỏi (deck & path); rankie = 0. Khác `size` vì path.size = số kết thúc. */
@@ -203,7 +203,7 @@ async function buildSummaries(rows: { post: Post; author: User | null }[]): Prom
   }
   for (const a of rankieAgg.values()) {
     a.top.sort((x, y) => y.votes - x.votes || x.pos - y.pos);
-    a.top = a.top.slice(0, 4).sort((x, y) => x.pos - y.pos);
+    a.top = a.top.slice(0, 10).sort((x, y) => x.pos - y.pos);
   }
 
   const endsBy = new Map(pathEnds.map((r) => [r.id, Number(r.c)]));
@@ -226,10 +226,16 @@ async function buildSummaries(rows: { post: Post; author: User | null }[]): Prom
     matchRows.filter((r): r is { postId: string; tournamentId: string; title: string } => !!r.postId).map((r) => [r.postId, { tournamentId: r.tournamentId, tournamentTitle: r.title }]),
   );
 
+  // Kiểu xếp hạng: ai cũng xếp đủ k hạng nên tổng điểm chia cho k(k+1)/2 ra đúng số người.
+  const peopleOf = (votingType: string | null, agg?: { total: number; size: number }) => {
+    if (!agg) return 0;
+    const k = Math.min(5, agg.size);
+    return votingType === 'ranking' ? Math.round(agg.total / ((k * (k + 1)) / 2)) : agg.total;
+  };
   return rows.map((r) => {
     const p = r.post;
     const agg = rankieAgg.get(p.id);
-    const engagement = p.type === 'rankie' ? agg?.total ?? 0 : partsBy.get(p.id) ?? 0;
+    const engagement = p.type === 'rankie' ? peopleOf(p.votingType, agg) : partsBy.get(p.id) ?? 0;
     const size =
       p.type === 'rankie'
         ? agg?.size ?? 0
