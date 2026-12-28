@@ -2,9 +2,15 @@ import type { FastifyInstance } from 'fastify';
 import { parse } from '../../lib/validate';
 import { authenticate, optionalAuth, requireUserId } from '../../plugins/auth';
 import { broadcastVoteUpdate } from '../../realtime/hub';
+import { z } from 'zod';
+import { assertPostAccess } from '../posts/access';
 import { voteSchema } from './rankies.schemas';
 import * as rankiesService from './rankies.service';
 import { getInsights } from './insights';
+import * as friends from './friends';
+
+const uuid = z.string().uuid();
+const inviteSchema = z.object({ code: z.string().min(30).max(60) });
 
 export default async function rankiesRoutes(app: FastifyInstance): Promise<void> {
   // POST /rankies/:id/vote — cast/replace this user's vote
@@ -56,6 +62,25 @@ export default async function rankiesRoutes(app: FastifyInstance): Promise<void>
   app.get<{ Params: { id: string } }>('/:id/insights', { preHandler: optionalAuth }, async (req) =>
     getInsights(req.params.id, req.user?.id),
   );
+
+  // So kết quả với bạn bè (chỉ thấy phiếu của nhau khi một bên mời và bên kia nhận lời)
+  app.get<{ Params: { id: string } }>('/:id/invite', { preHandler: authenticate }, async (req) => {
+    await assertPostAccess(req.params.id, requireUserId(req));
+    return { code: friends.inviteCode(req.params.id, requireUserId(req)) };
+  });
+  app.get<{ Params: { id: string; code: string } }>('/:id/invite/:code', { preHandler: optionalAuth }, async (req) =>
+    friends.getInviter(req.params.id, req.params.code, req.user?.id),
+  );
+  app.get<{ Params: { id: string } }>('/:id/friends', { preHandler: authenticate }, async (req) =>
+    friends.listFriends(req.params.id, requireUserId(req)),
+  );
+  app.post<{ Params: { id: string } }>('/:id/friends', { preHandler: authenticate }, async (req) =>
+    friends.acceptInvite(req.params.id, requireUserId(req), parse(inviteSchema, req.body).code),
+  );
+  app.delete<{ Params: { id: string; userId: string } }>('/:id/friends/:userId', { preHandler: authenticate }, async (req, reply) => {
+    await friends.removeFriend(parse(uuid, req.params.id), requireUserId(req), parse(uuid, req.params.userId));
+    return reply.code(204).send();
+  });
 
   // GET /rankies/:id/timeline — "Dòng thời gian cạnh tranh" (số liệu thật, mới nhất trước)
   app.get<{ Params: { id: string }; Querystring: { limit?: string } }>('/:id/timeline', async (req) => {
