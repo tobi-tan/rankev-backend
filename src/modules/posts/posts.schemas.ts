@@ -42,7 +42,7 @@ export const createRankieSchema = z.object({
   allowGuestPresent: z.boolean().optional(), // cho phép người khác trình chiếu bài này
   visibility: z.enum(['public', 'unlisted', 'private']).optional(), // quyền riêng tư lúc đăng
   votingType: z.enum(['single', 'multiple', 'rating', 'unlimited', 'ranking']).default('single'),
-  chartType: z.enum(['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium']).default('bar'),
+  chartType: z.enum(['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium', 'hp', 'scale', 'crowd']).default('bar'),
   voteMarker: voteMarkerSchema,
   options: z.array(optionSchema).min(2, 'A Rankie needs at least 2 options').max(50),
 }).refine((p) => p.votingType !== 'ranking' || p.options.length >= 3, { message: 'Kiểu xếp hạng cần ít nhất 3 lựa chọn', path: ['options'] });
@@ -63,7 +63,7 @@ export const updatePostSchema = z.object({
   live: z.boolean().optional(),
   sponsored: z.boolean().optional(),
   allowGuestPresent: z.boolean().optional(), // sửa quyền cho người khác trình chiếu
-  chartType: z.enum(['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium']).optional(),
+  chartType: z.enum(['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium', 'hp', 'scale', 'crowd']).optional(),
   revealMode: z.enum(['all', 'names', 'stats', 'hidden']).optional(),
   hideEndingCount: z.boolean().optional(),
   visibility: z.enum(['public', 'unlisted', 'private']).optional(), // quyền riêng tư (lưu thật)

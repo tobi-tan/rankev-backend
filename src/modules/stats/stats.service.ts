@@ -44,7 +44,7 @@ export async function getShowcase(): Promise<ShowcaseStats> {
     // 3 trận đối đầu nhiều phiếu nhất (đủ 2 lựa chọn, KHÔNG phải trận con trong giải; bằng phiếu → có ảnh trước)
     db.execute(sql`SELECT p.id, p.title, sum(CASE WHEN p.voting_type = 'ranking' THEN o.voters ELSE o.votes END) AS total
       FROM posts p JOIN rankie_options o ON o.rankie_id = p.id
-      WHERE ${LIVE} AND p.type = 'rankie' AND p.chart_type = 'head_to_head'
+      WHERE ${LIVE} AND p.type = 'rankie' AND p.chart_type IN ('head_to_head', 'tug', 'hp', 'scale', 'crowd')
         AND NOT EXISTS (SELECT 1 FROM tournament_matches tm WHERE tm.rankie_post_id = p.id)
       GROUP BY p.id, p.title HAVING count(o.id) = 2
       ORDER BY sum(CASE WHEN p.voting_type = 'ranking' THEN o.voters ELSE o.votes END) DESC, count(o.image_url) FILTER (WHERE o.image_url NOT LIKE '%twemoji%') DESC, max(p.created_at) DESC LIMIT 3`),

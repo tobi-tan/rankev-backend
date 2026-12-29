@@ -100,7 +100,7 @@ export const posts = pgTable(
     votingType: text('voting_type', {
       enum: ['single', 'multiple', 'rating', 'unlimited', 'ranking'],
     }),
-    chartType: text('chart_type', { enum: ['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium'] }),
+    chartType: text('chart_type', { enum: ['bar', 'pie', 'head_to_head', 'hh_classic', 'h2h_bar', 'tug', 'beam', 'podium', 'hp', 'scale', 'crowd'] }),
     revealMode: text('reveal_mode', {
       enum: ['all', 'names', 'stats', 'hidden'],
     }).default('hidden'),

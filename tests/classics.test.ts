@@ -25,7 +25,7 @@ describe('nội dung kinh điển của @rankev', () => {
     // không gom series: mỗi trận là một bài riêng, gắn #kinhdien
     expect((await db.select().from(series).where(eq(series.name, LEGACY_CLASSICS_SERIES))).length).toBe(0);
     const mine = (await db.select({ type: posts.type, deckMode: posts.deckMode, chartType: posts.chartType, tags: posts.tags, id: posts.id, deletedAt: posts.deletedAt }).from(posts).where(eq(posts.authorId, official.id))).filter((p) => !p.deletedAt);
-    const duels = mine.filter((p) => p.chartType === 'head_to_head' && Array.isArray(p.tags) && (p.tags as string[]).includes('kinhdien'));
+    const duels = mine.filter((p) => ['head_to_head', 'tug', 'hp', 'scale', 'crowd'].includes(p.chartType!) && Array.isArray(p.tags) && (p.tags as string[]).includes('kinhdien'));
     expect(duels.length).toBeGreaterThanOrEqual(9);
     // các trận đã bỏ không còn hiển thị (xoá mềm)
     const retired = await db.select({ deletedAt: posts.deletedAt }).from(posts).where(and(eq(posts.authorId, official.id), inArray(posts.title, RETIRED_MATCHUPS)));
@@ -148,7 +148,7 @@ describe('nội dung kinh điển của @rankev', () => {
     expect(after.find((o) => o.label === 'Phở')!.imageUrl).toBe(mine);
     // trận nào cũng phải có ảnh thật; trận nhân vật / thương hiệu (chỉ có emoji) đã gỡ
     const duelRows = await db.select({ url: rankieOptions.imageUrl }).from(rankieOptions).innerJoin(posts, eq(posts.id, rankieOptions.rankieId)).innerJoin(users, eq(users.id, posts.authorId))
-      .where(and(eq(users.handle, 'rankev'), eq(posts.chartType, 'head_to_head'), isNull(posts.deletedAt)));
+      .where(and(eq(users.handle, 'rankev'), inArray(posts.chartType, ['head_to_head', 'tug', 'hp', 'scale', 'crowd']), isNull(posts.deletedAt)));
     expect(duelRows.filter((o) => (o.url || '').includes('twemoji'))).toHaveLength(0);
     // Path / Survey / Exam bản mới có ảnh; bản cũ chỉ có chữ đã gỡ
     const [official] = await db.select().from(users).where(eq(users.handle, 'rankev'));

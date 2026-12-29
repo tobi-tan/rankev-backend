@@ -39,6 +39,7 @@ export interface TournamentSettings {
   allowGuestPresent?: boolean;
   // 'vote' = đi tiếp theo phiếu; 'result' = theo kết quả thật (giải dự đoán).
   advanceMode?: 'vote' | 'result';
+  duelStyle?: 'head_to_head' | 'tug' | 'hp' | 'scale' | 'crowd';
   // Mỗi giải đấu tự là một series: mọi ván (rankie) được gom vào series này làm "chương".
   seriesId?: string | null;
   seriesName?: string | null;
@@ -97,7 +98,7 @@ async function createMatchRankie(
       category: meta.category ?? null,
       tags: normalizeTags(meta.tags ?? (meta.category ? [meta.category] : [])),
       votingType: 'single',
-      chartType: 'head_to_head',
+      chartType: meta.duelStyle ?? 'head_to_head',
       live: true,
       closesAt,
       allowGuestPresent: meta.allowGuestPresent ?? false,
@@ -138,6 +139,7 @@ export async function createTournament(authorId: string, input: CreateTournament
       closesInHours: input.closesInHours ?? null,
       allowGuestPresent: input.allowGuestPresent ?? false,
       advanceMode: input.advanceMode ?? 'vote',
+      duelStyle: input.duelStyle ?? 'head_to_head',
       seriesId: ser.id,
       seriesName: input.title,
     };

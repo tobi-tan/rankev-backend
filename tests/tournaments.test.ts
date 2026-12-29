@@ -22,6 +22,7 @@ describe('tournaments', () => {
       caption: 'Ai vĩ đại nhất?',
       closesInHours: 24,
       allowGuestPresent: true,
+      duelStyle: 'hp',
       contestants: [
         { name: 'Messi', emoji: '🐐', imageUrl: 'https://example.com/messi.png' },
         { name: 'Ronaldo', color: '#DA020E' },
@@ -40,7 +41,7 @@ describe('tournaments', () => {
     const match = await app.inject({ method: 'GET', url: `/posts/${round0[0].rankiePostId}`, headers: bearer(owner.accessToken) });
     const post = match.json();
     expect(post.type).toBe('rankie');
-    expect(post.chartType).toBe('head_to_head');
+    expect(post.chartType).toBe('hp'); // kiểu hiện kết quả của giải áp cho mọi trận
     expect(post.category).toBe('Thể thao');
     expect(post.caption).toBe('Ai vĩ đại nhất?');
     expect(post.allowGuestPresent).toBe(true);

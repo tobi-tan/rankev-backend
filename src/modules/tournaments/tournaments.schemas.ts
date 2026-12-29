@@ -24,6 +24,8 @@ export const createTournamentSchema = z.object({
   // Bảng đấu đi tiếp theo: 'vote' = theo phiếu bình chọn (mặc định);
   // 'result' = theo KẾT QUẢ THẬT do chủ giải nhập (giải dự đoán kiểu World Cup).
   advanceMode: z.enum(['vote', 'result']).optional(),
+  // Kiểu hiện kết quả của mọi trận trong giải.
+  duelStyle: z.enum(['head_to_head', 'tug', 'hp', 'scale', 'crowd']).optional(),
   contestants: z.array(contestantSchema).min(2, 'Cần ít nhất 2 đối thủ').max(32),
 });
 

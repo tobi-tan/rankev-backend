@@ -19,7 +19,7 @@ describe('GET /stats/showcase — số liệu thật cho slide giới thiệu', 
     expect(Array.isArray(a.tags)).toBe(true);
 
     const { accessToken } = await registerUser(app);
-    const rk = await createRankie(app, accessToken, { title: 'Stats test', chartType: 'head_to_head', options: [{ label: 'A' }, { label: 'B' }] });
+    const rk = await createRankie(app, accessToken, { title: 'Stats test', chartType: 'crowd', options: [{ label: 'A' }, { label: 'B' }] });
     await app.inject({ method: 'POST', url: `/rankies/${rk.id}/vote`, headers: bearer(accessToken), payload: { optionIds: [rk.options[0].id] } });
 
     resetShowcaseCache();

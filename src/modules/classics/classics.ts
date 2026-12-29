@@ -33,6 +33,11 @@ export const RETIRED_MATCHUPS = ['Biển hay Núi?', 'Dậy sớm hay Thức khu
   'iPhone hay Android?', 'Tom hay Jerry?', 'Doraemon hay Conan?'];
 
 type Side = [label: string, twemoji: string];
+// Kiểu hiện kết quả hợp với từng chủ đề (bài đã có thì đặt trong migration 0045).
+const DUEL_STYLE: Record<string, string> = {
+  'Phở hay Bún chả?': 'tug', 'Messi hay Ronaldo?': 'hp', 'Mèo hay Chó?': 'crowd', 'Hà Nội hay Sài Gòn?': 'tug', 'Bánh mì hay Xôi?': 'scale',
+  'Nhắn tin hay Gọi điện?': 'crowd', 'Lên văn phòng hay Làm từ xa?': 'scale', 'Tết về quê hay Tết đi du lịch?': 'crowd',
+};
 const MATCHUPS: { title: string; caption: string; tags: string[]; a: Side; b: Side }[] = [
   { title: 'Phở hay Bún chả?', caption: 'Cuộc chiến muôn thuở của ẩm thực Hà Nội. Bạn đứng về phía nào?', tags: ['kinhdien', 'amthuc'], a: ['Phở', '1f35c'], b: ['Bún chả', '1f962'] },
   { title: 'Messi hay Ronaldo?', caption: 'Hai thập kỷ, một câu hỏi chưa có hồi kết. Ai là GOAT?', tags: ['kinhdien', 'bongda'], a: ['Messi', '1f410'], b: ['Ronaldo', '1f680'] },
@@ -141,7 +146,7 @@ export async function ensureClassics(log: (m: string) => void = () => {}): Promi
   // Bỏ series cũ: mỗi trận đứng riêng (xoá series → chỉ gỡ liên kết chapter, bài giữ nguyên)
   await db.delete(series).where(and(eq(series.authorId, authorId), eq(series.name, LEGACY_CLASSICS_SERIES)));
   await db.update(posts).set({ deletedAt: new Date() })
-    .where(and(eq(posts.authorId, authorId), eq(posts.chartType, 'head_to_head'), inArray(posts.title, RETIRED_MATCHUPS), isNull(posts.deletedAt)));
+    .where(and(eq(posts.authorId, authorId), eq(posts.type, 'rankie'), inArray(posts.title, RETIRED_MATCHUPS), isNull(posts.deletedAt)));
   await db.update(posts).set({ deletedAt: new Date() })
     .where(and(eq(posts.authorId, authorId), inArray(posts.type, ['path', 'deck']), inArray(posts.title, RETIRED_SPECIALS), isNull(posts.deletedAt)));
   for (const m of MATCHUPS) {
@@ -149,7 +154,7 @@ export async function ensureClassics(log: (m: string) => void = () => {}): Promi
     if (have.has(m.title)) { await syncImages(authorId, m.title, m.caption, m.a[0], m.b[0]); continue; }
     await createRankie(authorId, createRankieSchema.parse({
       type: 'rankie', title: m.title, caption: withCredit(m.caption, m.a[0], m.b[0], img), tags: m.tags, category: 'Kinh điển',
-      votingType: 'single', chartType: 'head_to_head', live: true, sponsored: false, allowGuestPresent: true,
+      votingType: 'single', chartType: DUEL_STYLE[m.title] ?? 'head_to_head', live: true, sponsored: false, allowGuestPresent: true,
       options: [{ label: m.a[0], imageUrl: img?.a.url || TW(m.a[1]) }, { label: m.b[0], imageUrl: img?.b.url || TW(m.b[1]) }],
     }));
     created++;

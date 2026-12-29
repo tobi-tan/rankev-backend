@@ -57,9 +57,9 @@ const RANKIES = [
     options: pics([['Bắp nướng', 'bap-nuong'], ['Khoai nướng', 'khoai-nuong'], ['Chè', 'che'], ['Trà sữa', 'tra-sua'], ['Bánh tráng trộn', 'banh-trang'], ['Kem dừa', 'kem-dua'], ['Bánh bao', 'banh-bao'], ['Xoài chấm muối ớt', 'xoai']]) },
   { title: 'Quả bóng nào nảy giống thật hơn?', caption: 'Hai video chạy khớp nhau từng khung hình. Bấm 1x để xem chậm lại và nhìn lúc bóng chạm đất.', tags: ['video', 'hoathinh'], votingType: 'single', chartType: 'head_to_head',
     options: pics([['Bóng cứng', 'bong-cung.mp4'], ['Bóng biết nhún', 'bong-mem.mp4']]) },
-  { title: 'Trà sữa hay Chè?', caption: 'Chạm bao nhiêu lần cũng được. Phe nào chạm nhiều hơn thì thắng.', tags: ['amthuc'], votingType: 'unlimited', chartType: 'head_to_head',
+  { title: 'Trà sữa hay Chè?', caption: 'Chạm bao nhiêu lần cũng được. Phe nào chạm nhiều hơn thì thắng.', tags: ['amthuc'], votingType: 'unlimited', chartType: 'tug',
     options: pics([['Trà sữa', 'tra-sua'], ['Chè', 'che']]) },
-  { title: 'Mai vàng hay Hoa đào?', caption: 'Sắc hoa nào mới là Tết?', tags: ['tet'], votingType: 'single', chartType: 'head_to_head',
+  { title: 'Mai vàng hay Hoa đào?', caption: 'Sắc hoa nào mới là Tết?', tags: ['tet'], votingType: 'single', chartType: 'scale',
     options: pics([['Mai vàng', 'mai'], ['Hoa đào', 'dao']]) },
 ];
 const TET = [
@@ -73,7 +73,7 @@ const CATS = pics([['Hạn nộp 5 giờ', 'meo-deadline'], ['Hết cơm', 'meo-
 const contestants = (rows: [string, string][]) => pics(rows).map((c) => ({ name: c.label, imageUrl: c.imageUrl }));
 export const DEMO_TOURNAMENTS = [
   { title: DEMO_TOURNAMENT, caption: '8 meme, đấu loại từng cặp. Mỗi vòng mở 2 ngày, nhiều phiếu hơn thì đi tiếp.', tags: ['meme', 'meo'], contestants: CATS },
-  { title: 'Món Việt vô địch', caption: '8 món, chỉ một món đứng trên bục. Mỗi vòng mở 2 ngày.', tags: ['amthuc'],
+  { title: 'Món Việt vô địch', duelStyle: 'hp', caption: '8 món, chỉ một món đứng trên bục. Mỗi vòng mở 2 ngày.', tags: ['amthuc'],
     contestants: contestants([['Phở', 'pho'], ['Bún chả', 'bun-cha'], ['Cơm tấm', 'com-tam'], ['Bánh mì', 'banh-mi'], ['Bún bò', 'bun-bo'], ['Hủ tiếu', 'hu-tieu'], ['Bánh cuốn', 'banh-cuon'], ['Xôi', 'xoi']]) },
   { title: 'Đấu trường video: hình động chờ tải', caption: 'Đấu thủ là video. Mỗi trận chiếu hai video cùng lúc.', tags: ['video'],
     contestants: contestants([['Ba chấm nhảy', 'vong-cham.mp4'], ['Vòng xoay', 'vong-xoay.mp4'], ['Sóng cột', 'vong-song.mp4'], ['Hành tinh', 'vong-quy-dao.mp4']]) },
