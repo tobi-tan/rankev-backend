@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { pool } from '../src/db';
+import { sql } from 'drizzle-orm';
+import { db, pool } from '../src/db';
 import { bearer, buildApp, createRankie, registerUser } from './helpers';
 import { resetShowcaseCache } from '../src/modules/stats/stats.service';
 
@@ -50,5 +51,45 @@ describe('GET /ranks — xếp hạng bài, bình luận, người dùng', () =>
       expect(b.users.every((u: any) => u.n > 0)).toBe(true);
       expect(b.comments.every((x: any) => x.up > x.down)).toBe(true);
     }
+  });
+});
+
+describe('GET /trending — bài thịnh hành', () => {
+  it('đếm người khác tham gia gần đây, cộng phiếu trận về giải, không lộ bài riêng tư', async () => {
+    const author = await registerUser(app);
+    const fans = await Promise.all([1, 2, 3, 4, 5].map(() => registerUser(app)));
+    const voteOn = (id: string, opt: string, token: string) => app.inject({ method: 'POST', url: `/rankies/${id}/vote`, headers: bearer(token), payload: { optionIds: [opt] } });
+    const make = (title: string, extra = {}) => createRankie(app, author.accessToken, { title, options: [{ label: 'A' }, { label: 'B' }], ...extra });
+    const [hot, old, secret] = [await make('Bài thịnh hành'), await make('Bài đã nguội'), await make('Bài riêng', { visibility: 'private' })];
+    await voteOn(hot.id, hot.options[0].id, author.accessToken); // chủ bài: không tính người tham gia
+    for (const [i, f] of fans.entries()) await voteOn(hot.id, hot.options[i < 3 ? 0 : 1].id, f.accessToken);
+    await voteOn(old.id, old.options[0].id, fans[0].accessToken);
+    await voteOn(secret.id, secret.options[0].id, author.accessToken);
+    await db.execute(sql`UPDATE votes SET voted_at = now() - interval '60 days' WHERE rankie_id = ${old.id}`);
+    await app.inject({ method: 'POST', url: `/posts/${hot.id}/comments`, headers: bearer(fans[0].accessToken), payload: { text: 'Hay' } });
+    const t = (await app.inject({ method: 'POST', url: '/tournaments', headers: bearer(author.accessToken), payload: { title: 'Giải thịnh hành', closesInHours: 24, contestants: ['A', 'B', 'C', 'D'].map((name) => ({ name })) } })).json();
+    await app.inject({ method: 'POST', url: `/tournaments/${t.id}/rounds/0/open`, headers: bearer(author.accessToken), payload: { hours: 24 } });
+    for (const m of t.matches.filter((x: any) => x.rankiePostId)) {
+      const post = (await app.inject({ method: 'GET', url: `/posts/${m.rankiePostId}`, headers: bearer(fans[0].accessToken) })).json();
+      await voteOn(post.id, post.options[0].id, fans[0].accessToken);
+    }
+    const voted = Number((await db.execute(sql`SELECT count(*) AS n FROM votes v JOIN tournament_matches m ON m.rankie_post_id = v.rankie_id WHERE m.tournament_id = ${t.id}`)).rows[0].n);
+
+    const get = async (token?: string) => (await app.inject({ method: 'GET', url: '/trending', headers: token ? bearer(token) : {} })).json();
+    const b = await get();
+    expect([7, 30]).toContain(b.days);
+    const me = b.items.find((x: any) => x.id === hot.id);
+    expect(me).toMatchObject({ n: 5, comments: 1, today: 5, prev: null, optionCount: 2, gap: 33 });
+    expect(b.items.some((x: any) => [old.id, secret.id].includes(x.id))).toBe(false);
+    expect(b.items.every((x: any, i: number) => !i || b.items[i - 1].n >= x.n)).toBe(true);
+    expect(voted).toBeGreaterThan(0);
+    const cup = b.items.find((x: any) => x.id === t.id);
+    if (cup) expect(cup).toMatchObject({ type: 'tournament', n: 1, gap: null }); // một người chọn hai trận vẫn là một
+    expect(b.items.some((x: any) => t.matches.some((m: any) => m.rankiePostId === x.id))).toBe(false);
+    // Hôm qua đã có người chọn thì có hạng cũ để so.
+    await db.execute(sql`UPDATE votes SET voted_at = now() - interval '2 days' WHERE rankie_id = ${hot.id}`);
+    const later = (await get(fans[0].accessToken)).items.find((x: any) => x.id === hot.id);
+    expect(later.prev).toBeGreaterThan(0);
+    expect(later.today).toBe(0);
   });
 });
