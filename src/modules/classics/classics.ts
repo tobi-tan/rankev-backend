@@ -28,7 +28,9 @@ export const LEGACY_CLASSICS_SERIES = 'Đối đầu kinh điển ⚔️';
 // Trận đã BỎ (user 2026-10-21: "không có gì là kinh điển") → gỡ (xoá mềm) bài cũ của @rankev khi khởi động.
 // Path/Survey/Exam bản đầu (chỉ có chữ, user chê "không có gì thu hút") → gỡ, thay bản có ảnh.
 export const RETIRED_SPECIALS = ['Bạn là món ăn Việt nào?', 'Giấc ngủ của bạn thế nào?', 'Bạn hiểu Việt Nam đến đâu?'];
-export const RETIRED_MATCHUPS = ['Biển hay Núi?', 'Dậy sớm hay Thức khuya?', 'Mì tôm trứng hay Mì tôm xúc xích?', 'Chơi game hay Xem phim?'];
+export const RETIRED_MATCHUPS = ['Biển hay Núi?', 'Dậy sớm hay Thức khuya?', 'Mì tôm trứng hay Mì tôm xúc xích?', 'Chơi game hay Xem phim?',
+  // Chủ dự án 29/12/2026: bài không có ảnh thật (vướng bản quyền) thì bỏ.
+  'iPhone hay Android?', 'Tom hay Jerry?', 'Doraemon hay Conan?'];
 
 type Side = [label: string, twemoji: string];
 const MATCHUPS: { title: string; caption: string; tags: string[]; a: Side; b: Side }[] = [
@@ -36,11 +38,8 @@ const MATCHUPS: { title: string; caption: string; tags: string[]; a: Side; b: Si
   { title: 'Messi hay Ronaldo?', caption: 'Hai thập kỷ, một câu hỏi chưa có hồi kết. Ai là GOAT?', tags: ['kinhdien', 'bongda'], a: ['Messi', '1f410'], b: ['Ronaldo', '1f680'] },
   { title: 'Mèo hay Chó?', caption: 'Hoàng thượng hay boss trung thành?', tags: ['kinhdien', 'thucung'], a: ['Mèo', '1f431'], b: ['Chó', '1f436'] },
   { title: 'Cà phê sữa đá hay Trà sữa?', caption: 'Đồ uống quốc dân của bạn là gì?', tags: ['kinhdien', 'douong'], a: ['Cà phê sữa đá', '2615'], b: ['Trà sữa', '1f9cb'] },
-  { title: 'iPhone hay Android?', caption: 'Phe táo khuyết hay phe robot xanh?', tags: ['kinhdien', 'congnghe'], a: ['iPhone', '1f34e'], b: ['Android', '1f916'] },
   { title: 'Hà Nội hay Sài Gòn?', caption: 'Nếu chỉ được sống ở một nơi, bạn chọn đâu?', tags: ['kinhdien', 'dulich'], a: ['Hà Nội', '1f3ef'], b: ['Sài Gòn', '1f306'] },
   { title: 'Bánh mì hay Xôi?', caption: 'Bữa sáng vội vàng trên đường đi làm: chọn món nào?', tags: ['kinhdien', 'amthuc'], a: ['Bánh mì', '1f956'], b: ['Xôi', '1f359'] },
-  { title: 'Tom hay Jerry?', caption: 'Tuổi thơ của cả thế hệ — bạn luôn đứng về phe ai?', tags: ['kinhdien', 'hoathinh'], a: ['Tom', '1f63c'], b: ['Jerry', '1f42d'] },
-  { title: 'Doraemon hay Conan?', caption: 'Bộ truyện tranh gắn liền với tuổi thơ bạn là…', tags: ['kinhdien', 'truyentranh'], a: ['Doraemon', '1f514'], b: ['Conan', '1f575'] },
   { title: 'Nhắn tin hay Gọi điện?', caption: 'Có chuyện cần nói, bạn sẽ…', tags: ['kinhdien', 'loisong'], a: ['Nhắn tin', '1f4ac'], b: ['Gọi điện', '1f4de'] },
   { title: 'Lên văn phòng hay Làm từ xa?', caption: 'Đi làm kiểu nào hiệu quả hơn?', tags: ['kinhdien', 'congviec'], a: ['Lên văn phòng', '1f3e2'], b: ['Làm từ xa', '1f3e0'] },
   { title: 'Tết về quê hay Tết đi du lịch?', caption: 'Kỳ nghỉ dài nhất năm, bạn dành cho đâu?', tags: ['kinhdien', 'tet'], a: ['Về quê', '1f9e7'], b: ['Đi du lịch', '2708'] },

@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { FastifyInstance } from 'fastify';
-import { and, eq, inArray } from 'drizzle-orm';
+import { and, eq, inArray, isNull } from 'drizzle-orm';
 import { pool, db } from '../src/db';
 import { deckOptions, deckQuestions, passwordResets, pathEndings, pathQuestions, posts, rankieOptions, series, seriesPosts, tournaments, users } from '../src/db/schema';
 import { buildApp, registerUser, bearer } from './helpers';
@@ -26,8 +26,8 @@ describe('nội dung kinh điển của @rankev', () => {
     expect((await db.select().from(series).where(eq(series.name, LEGACY_CLASSICS_SERIES))).length).toBe(0);
     const mine = (await db.select({ type: posts.type, deckMode: posts.deckMode, chartType: posts.chartType, tags: posts.tags, id: posts.id, deletedAt: posts.deletedAt }).from(posts).where(eq(posts.authorId, official.id))).filter((p) => !p.deletedAt);
     const duels = mine.filter((p) => p.chartType === 'head_to_head' && Array.isArray(p.tags) && (p.tags as string[]).includes('kinhdien'));
-    expect(duels.length).toBeGreaterThanOrEqual(12);
-    // 4 trận đã bỏ không còn hiển thị (xoá mềm)
+    expect(duels.length).toBeGreaterThanOrEqual(9);
+    // các trận đã bỏ không còn hiển thị (xoá mềm)
     const retired = await db.select({ deletedAt: posts.deletedAt }).from(posts).where(and(eq(posts.authorId, official.id), inArray(posts.title, RETIRED_MATCHUPS)));
     expect(retired.every((r) => r.deletedAt !== null)).toBe(true);
     const linked = await db.select().from(seriesPosts).where(inArray(seriesPosts.postId, duels.map((d) => d.id)));
@@ -104,7 +104,7 @@ describe('nội dung kinh điển của @rankev', () => {
     const u = await registerUser(app);
     const get = async () => (await app.inject({ method: 'GET', url: '/feed/classics?limit=30', headers: bearer(u.accessToken) })).json().items as { id: string; title: string; tags: string[]; author: { handle: string } }[];
     const before = await get();
-    expect(before.length).toBeGreaterThanOrEqual(12);
+    expect(before.length).toBeGreaterThanOrEqual(9);
     expect(before.every((x) => x.author.handle === 'rankev' && x.tags.includes('kinhdien'))).toBe(true);
     // người thường gắn #kinhdien không lọt vào gợi ý
     const fake = await app.inject({ method: 'POST', url: '/posts', headers: bearer(u.accessToken), payload: { type: 'rankie', title: 'Giả kinh điển', votingType: 'single', chartType: 'head_to_head', tags: ['kinhdien'], options: [{ label: 'A' }, { label: 'B' }] } });
@@ -146,10 +146,10 @@ describe('nội dung kinh điển của @rankev', () => {
     await ensureClassics();
     const after = await db.select().from(rankieOptions).where(eq(rankieOptions.rankieId, pho.id));
     expect(after.find((o) => o.label === 'Phở')!.imageUrl).toBe(mine);
-    // trận nhân vật / thương hiệu giữ emoji
-    const [tom] = await db.select().from(posts).where(eq(posts.title, 'Tom hay Jerry?'));
-    const tomOpts = await db.select().from(rankieOptions).where(eq(rankieOptions.rankieId, tom.id));
-    expect(tomOpts.every((o) => (o.imageUrl || '').includes('twemoji'))).toBe(true);
+    // trận nào cũng phải có ảnh thật; trận nhân vật / thương hiệu (chỉ có emoji) đã gỡ
+    const duelRows = await db.select({ url: rankieOptions.imageUrl }).from(rankieOptions).innerJoin(posts, eq(posts.id, rankieOptions.rankieId)).innerJoin(users, eq(users.id, posts.authorId))
+      .where(and(eq(users.handle, 'rankev'), eq(posts.chartType, 'head_to_head'), isNull(posts.deletedAt)));
+    expect(duelRows.filter((o) => (o.url || '').includes('twemoji'))).toHaveLength(0);
     // Path / Survey / Exam bản mới có ảnh; bản cũ chỉ có chữ đã gỡ
     const [official] = await db.select().from(users).where(eq(users.handle, 'rankev'));
     const specials = await db.select({ title: posts.title, media: posts.media, deletedAt: posts.deletedAt }).from(posts).where(and(eq(posts.authorId, official.id), inArray(posts.type, ['path', 'deck'])));
